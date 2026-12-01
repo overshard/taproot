@@ -35,7 +35,7 @@ out=$(claude -p "$prompt" \
         "Edit(/$VAULT/CLAUDE.md)" "Write(/$VAULT/CLAUDE.md)" \
     --no-session-persistence \
     --output-format json \
-    --add-dir "$dir" 2>&1)
+    --add-dir "$dir" < /dev/null 2>&1)
 status=$?
 
 summary=$(printf '%s' "$out" | jq -c '{turns: .num_turns, error: .is_error, in: .usage.input_tokens, cached: .usage.cache_read_input_tokens, out: .usage.output_tokens}' 2>/dev/null) ||
