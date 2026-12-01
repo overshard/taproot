@@ -34,7 +34,7 @@ sed -n "$((done_lines + 1)),${total}p" "$transcript" | jq -r '
     select(.type == "user" or .type == "assistant")
     | (.message.content | if type == "string" then . else map(select(.type == "text") | .text) | join("\n") end) as $t
     | select($t != "")
-    | select(($t | test("^<(system-reminder|command-|local-command)")) | not)
+    | select(($t | test("^<(system-reminder|command-|local-command|task-notification|task-id)")) | not)
     | ((.timestamp // "") | sub("\\.[0-9]+Z$"; "Z") | (try (fromdateiso8601 | localtime | strftime("%F %H:%M")) catch "")) as $at
     | "[\($at)] \(.type): \($t)"' 2>/dev/null > "$text"
 
