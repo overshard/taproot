@@ -42,6 +42,17 @@ summary=$(printf '%s' "$out" | jq -c '{turns: .num_turns, error: .is_error, in: 
     summary=$(printf '%s' "$out" | tail -c 300 | tr '\n' ' ')
 printf '%s %s exit=%s %s\n' "$(date -Is)" "$name" "$status" "$summary" >> "$LOG"
 
+# Journals are append only, but Write replaces a whole file and sonnet has used
+# it on a full day before. A journal that lost lines is put back and the run
+# fails, so the scribe doesn't move its mark and files that part again.
+for f in $(git -C "$VAULT" diff --numstat -- journal | awk '$2 > 5 {print $3}'); do
+    git -C "$VAULT" checkout -q -- "$f"
+    printf '%s %s guard restored %s\n' "$(date -Is)" "$name" "$f" >> "$LOG"
+    status=1
+done
+# Only notes go in, not temp files it left behind.
+git -C "$VAULT" ls-files -z -o --exclude-standard | grep -zv '\.md$' | (cd "$VAULT" && xargs -0 -r rm -f --)
+
 # The commit is made here, since claude has no git. Its last "memory: ..." line
 # is the subject, cut down to plain characters.
 if [ -n "$(git -C "$VAULT" status --porcelain)" ]; then
