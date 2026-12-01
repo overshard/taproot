@@ -16,6 +16,10 @@ Stop starts the scribe every 8 typed messages (`EVERY` in `vault-capture.sh`), a
 
 The `claude -p` flags in `vault-claude.sh` all have a reason. `--setting-sources ""` loads no settings, so our own hooks don't fire inside a scribe run and loop forever. `--no-session-persistence` keeps no transcript, so the sweep never reads a scribe run back. The API key env vars are unset, so it always runs on the claude.ai login and my subscription. `--bare` would be leaner but it only works with an API key. `--permission-mode dontAsk` with its `--allowedTools` list means it reads only the vault and the text it was handed, edits only inside the vault and gets no shell, since the transcript it reads quotes logs and pages strangers wrote. It can't write `workspace.md`, `client.md`, `CLAUDE.md` or `.git`, so a change to those needs a real session, and `vault-claude.sh` makes the commit itself once claude exits.
 
+Before it commits, `vault-claude.sh` checks the journals. They're append only, but sonnet has used Write on a whole day and wiped it, so any journal that lost more than 5 lines is put back from git, a `guard restored` line goes in the log, and the run fails so the scribe files that part again next time. Untracked files that aren't `.md` get deleted, since it has left temp files like `2026-11-24.md.new` behind before.
+
+Thin clients get journaled too. `client/vault-push` is their PreCompact and SessionEnd hook, and it copies the session's transcript over ssh into `~/.claude/state/vault-inbox/` here and starts the scribe on it. The sweep reads that directory as well, so a push that the scribe missed still gets picked up that night.
+
 ## State and logs
 
 Everything lives in `~/.claude/state/`, which is in the restic backed `.claude` volume.
@@ -24,6 +28,7 @@ Everything lives in `~/.claude/state/`, which is in the restic backed `.claude` 
 - `vault-scribe/runs.log` has one line per run with the exit code, turns and token counts.
 - `vault-scribe/lock` is the flock that keeps two runs from committing at once.
 - `vault-scribe/sweep-head` is the vault commit the last tidy ended on.
+- `vault-inbox/<session>.jsonl` is a thin client's transcript as of its last push. Nothing cleans these up and they're small, delete old ones by hand if they pile up.
 - `vault-capture/<session>` is the message count at the last Stop that started a scribe.
 
 ## The hooks in settings.json

@@ -4,8 +4,10 @@
 #
 # Turns a bare Debian (a phone's terminal, WSL on a laptop or desktop) into a
 # client for the VPS: WireGuard as a systemd service, an ssh key and a `vps`
-# host, Claude Code, the claude-vps, unlock-vps and vault-pull scripts, and a
-# Claude config that reads a read-only mirror of the vault.
+# host, Claude Code, the claude-vps, unlock-vps, vault-pull and vault-push
+# scripts, and a
+# Claude config that reads a read-only mirror of the vault and sends its
+# sessions to the VPS to be journaled.
 #
 #   client/setup.sh <this device's wg address> <vps endpoint ip> <vps wg public key>
 #   client/setup.sh 10.77.0.4 203.0.113.10 abc...=
@@ -19,7 +21,7 @@ set -eu
 case $# in
 3) addr=$1 endpoint=$2 vpskey=$3 ;;
 0) addr= ;;
-*) sed -n '10,12p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
+*) sed -n '12,14p' "$0" | sed 's/^# *//' >&2; exit 2 ;;
 esac
 here=$(cd "$(dirname "$0")" && pwd)
 
@@ -45,7 +47,7 @@ chmod 600 ~/.ssh/config
 
 sudo timedatectl set-timezone America/New_York
 ln -sfn "$here/../dotfiles/gitconfig" ~/.gitconfig
-install -m 755 "$here/claude-vps" "$here/unlock-vps" "$here/vault-pull" ~/.local/bin/
+install -m 755 "$here/claude-vps" "$here/unlock-vps" "$here/vault-pull" "$here/vault-push" ~/.local/bin/
 command -v claude >/dev/null || [ -x ~/.local/bin/claude ] || curl -fsSL https://claude.ai/install.sh | bash
 
 # The client's own instructions live in the vault mirror, so editing them on
