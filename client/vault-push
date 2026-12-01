@@ -1,0 +1,17 @@
+#!/bin/sh
+# Hooked to PreCompact and SessionEnd. Copies this session's transcript to the
+# VPS and starts the scribe on it there, since only the VPS writes the vault.
+# It runs detached so the session never waits, and a client that can't reach
+# the VPS just skips it, the next push sends the whole transcript again.
+input=$(cat)
+session=$(printf '%s' "$input" | jq -r '.session_id // empty')
+transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
+[ -n "$session" ] && [ -r "$transcript" ] || exit 0
+case $session in *[!A-Za-z0-9-]*) exit 0 ;; esac
+
+inbox=/home/dev/.claude/state/vault-inbox
+scribe=/home/dev/code/taproot/dotfiles/claude/hooks/vault-scribe.sh
+setsid -f timeout 120 ssh -o BatchMode=yes -o ConnectTimeout=10 vps \
+    "sudo docker exec -i -u dev claude sh -c 'mkdir -p $inbox && cat > $inbox/$session.jsonl && setsid -f $scribe $inbox/$session.jsonl < /dev/null > /dev/null 2>&1'" \
+    < "$transcript" > /dev/null 2>&1
+exit 0

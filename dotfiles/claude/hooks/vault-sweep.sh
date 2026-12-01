@@ -13,7 +13,9 @@ MAX_WORDS=${MAX_WORDS:-8000}
 here=$(dirname "$0")
 export TZ=America/New_York
 
-find "$HOME/.claude/projects" -maxdepth 2 -name '*.jsonl' -mtime -2 | while read -r f; do
+# vault-inbox holds the transcripts thin clients push with client/vault-push.
+mkdir -p "$HOME/.claude/state/vault-inbox"
+find "$HOME/.claude/projects" "$HOME/.claude/state/vault-inbox" -maxdepth 2 -name '*.jsonl' -mtime -2 | while read -r f; do
     "$here/vault-scribe.sh" "$f"
 done
 
