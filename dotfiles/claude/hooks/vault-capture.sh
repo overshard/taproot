@@ -17,8 +17,8 @@ transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty')
 [ -n "$session" ] && [ -r "$transcript" ] || exit 0
 
 if [ "$event" = Stop ]; then
-    # Typed user messages only, since tool results also arrive as type user.
-    said=$(jq -c 'select(.type == "user" and (.message.content | type) == "string")' "$transcript" 2>/dev/null | wc -l)
+    # Typed user messages only, since tool results and notifications also arrive as type user.
+    said=$(jq -c 'select(.type == "user" and (.message.content | type) == "string" and (.message.content | test("^<(task-notification|task-id|system-reminder)") | not))' "$transcript" 2>/dev/null | wc -l)
     mkdir -p "$STATE"
     mark="$STATE/$session"
     last=$(cat "$mark" 2>/dev/null || echo 0)
