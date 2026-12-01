@@ -14,7 +14,7 @@ Three systemd timers on the host `docker exec` into the container, and their uni
 
 - `restic-backup.timer` runs `restic-backup` nightly, with `orchard-dump` copying orchard's volumes in first.
 - `restic-check.timer` reads back a sample weekly.
-- `vault-sweep.timer` runs `dotfiles/claude/hooks/vault-sweep.sh` nightly at 05:00 UTC.
+- `vault-sweep.timer` runs `dotfiles/claude/hooks/vault-sweep.sh` nightly at midnight Eastern.
 
 ## The VPS
 
