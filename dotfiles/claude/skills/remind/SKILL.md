@@ -35,11 +35,12 @@ Everything is JSON, and every date and time is Eastern wall clock.
 | `POST /api/events/parse` | `{"text": "..."}`, reads his words and saves nothing |
 | `POST /api/events` | create, or save over the event with the same `uid` |
 | `POST /api/events/batch` | `{"events": [...], "dry_run": true}`, all or nothing |
-| `GET /api/events?q=&from=&to=&category=` | occurrences, the next 60 days by default |
+| `GET /api/events?q=&from=&to=&category=` | occurrences, the next 60 days by default, plus the `undated` todos |
 | `GET /api/events/{id}` | one event with its alerts, skips and next dates |
 | `PATCH /api/events/{id}` | change the fields sent, `version` required |
 | `DELETE /api/events/{id}` | delete |
 | `POST /api/events/{id}/occ/{date}` | change one date, see below |
+| `POST /api/events/{id}/done` | tick a todo with no date, `/undone` unticks it |
 | `GET /api/changes` | the change log, newest first |
 | `POST /api/changes/{id}/undo` | undo one change |
 | `POST /api/changes/group/{group}/undo` | undo a whole create, edit or batch |
@@ -73,7 +74,9 @@ An event is:
   at 8am, and Whitney's shifts get none. `[]` means no alerts. An alert is
   `{"days_before": 1, "at_time": "18:00"}` or `{"minutes_before": 30}` for a
   timed event.
-- A todo with no date goes on today.
+- A todo only gets a date when he gave one. Otherwise leave out `start` and
+  it goes on the undated list, with no alerts, until a `PATCH` gives it a
+  `start` and the todo's default alerts come with it.
 
 ## How to add one
 
@@ -105,6 +108,8 @@ is wrong, and the answer has a `group` that undoes the lot.
 - For one date of a repeating event, `POST /api/events/{id}/occ/{orig}` with
   `{"action": "skip"}` or `"putback"`, `"done"` or `"undone"` for a todo, or
   `{"action": "move", "to": "2027-03-05", "start_time": "16:00"}`.
+- An undated todo is in the `undated` list of `GET /api/events`, and he ticks
+  it off with `POST /api/events/{id}/done`.
 - Every write answers with a `group`. If he says that was wrong, undo it with
   `POST /api/changes/group/{group}/undo`, or find it in `GET /api/changes`.
 
