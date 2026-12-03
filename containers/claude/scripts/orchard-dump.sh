@@ -65,6 +65,6 @@ for d in /out/*; do
     case " $* " in *" ${d#/out/} "*) ;; *) rm -rf "$d" ;; esac
 done
 chown -R 1001:1001 /out
-chmod 700 /out
+chmod -R go= /out
 DUMP
 echo "dumped$names"
