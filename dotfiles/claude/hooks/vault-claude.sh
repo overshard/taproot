@@ -33,6 +33,8 @@ out=$(claude -p "$prompt" \
         "Edit(/$VAULT/workspace.md)" "Write(/$VAULT/workspace.md)" \
         "Edit(/$VAULT/client.md)" "Write(/$VAULT/client.md)" \
         "Edit(/$VAULT/CLAUDE.md)" "Write(/$VAULT/CLAUDE.md)" \
+        "Edit(/$VAULT/**/CLAUDE*.md)" "Write(/$VAULT/**/CLAUDE*.md)" \
+        "Edit(/$VAULT/**/.claude/**)" "Write(/$VAULT/**/.claude/**)" \
     --no-session-persistence \
     --output-format json \
     --add-dir "$dir" < /dev/null 2>&1)
@@ -52,6 +54,21 @@ for f in $(git -C "$VAULT" diff --numstat -- journal | awk '$2 > 5 {print $3}');
 done
 # Only notes go in, not temp files it left behind.
 git -C "$VAULT" ls-files -z -o --exclude-standard | grep -zv '\.md$' | (cd "$VAULT" && xargs -0 -r rm -f --)
+# A CLAUDE*.md or anything under .claude loads as instructions into later
+# sessions, so a change outside the note folders is put back and the run fails.
+for f in $( { git -C "$VAULT" diff --name-only HEAD; git -C "$VAULT" ls-files -o --exclude-standard; } | sort -u); do
+    case $f in
+        CLAUDE*.md|*/CLAUDE*.md|.claude/*|*/.claude/*) ;;
+        index.md|open.md|journal/*.md|projects/*.md|topics/*.md|decisions/*.md|people/*.md|roundups/*.md|sources/*.md) continue ;;
+    esac
+    if git -C "$VAULT" ls-files --error-unmatch -- "$f" > /dev/null 2>&1; then
+        git -C "$VAULT" checkout -q HEAD -- "$f"
+    else
+        rm -f -- "$VAULT/$f"
+    fi
+    printf '%s %s guard reverted %s\n' "$(date -Is)" "$name" "$f" >> "$LOG"
+    status=1
+done
 
 # The commit is made here, since claude has no git. Its last "memory: ..." line
 # is the subject, cut down to plain characters.
