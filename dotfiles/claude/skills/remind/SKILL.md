@@ -70,8 +70,8 @@ An event is:
 - `rrule` is an RFC 5545 rule like `FREQ=YEARLY` or `FREQ=WEEKLY;BYDAY=TU,TH`,
   and `exdates` are dates it skips.
 - Leave `alerts` out for the category's defaults, which are what he usually
-  wants. A birthday gets a week before and the day of at 9am, a todo the day of
-  at 8am, and Partner's shifts get none. `[]` means no alerts. An alert is
+  wants. A birthday gets a week before and the day of at 6am, a todo the day of
+  at 6am, and Partner's shifts get none. `[]` means no alerts. An alert is
   `{"days_before": 1, "at_time": "18:00"}` or `{"minutes_before": 30}` for a
   timed event.
 - A todo only gets a date when he gave one. Otherwise leave out `start` and
