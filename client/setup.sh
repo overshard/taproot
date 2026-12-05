@@ -31,7 +31,10 @@ sudo apt-get install -y -qq openssh-client git jq curl ca-certificates neovim
 # The path from home only carries 1280 byte packets, so the tunnel's MTU is
 # 1220 to leave room for WireGuard's own header.
 if [ -n "$addr" ] && ! sudo test -f /etc/wireguard/wg0.conf; then
-    sudo apt-get install -y -qq wireguard-tools
+    # Without --no-install-recommends, wireguard-tools pulls in a kernel image
+    # (apt picks linux-image-rt) that WSL and the phone never boot. nftables
+    # is the one recommend kept, wg-quick needs it for a full tunnel.
+    sudo apt-get install -y -qq --no-install-recommends wireguard-tools nftables
     priv=$(wg genkey)
     psk=$(wg genpsk)
     sudo install -d -m 700 /etc/wireguard
