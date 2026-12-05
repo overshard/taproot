@@ -13,8 +13,8 @@
 #   client/setup.sh 10.77.0.4 203.0.113.10 abc...=
 #   client/setup.sh             when /etc/wireguard/wg0.conf is already in place
 #
-# It prints this device's public keys at the end, and they go on the VPS
-# before ssh will work. Safe to run again, nothing that exists is overwritten.
+# It prints this device's public keys and WireGuard preshared key at the end,
+# and they go on the VPS before ssh will work. Safe to run again, nothing that exists is overwritten.
 
 set -eu
 
@@ -33,9 +33,10 @@ sudo apt-get install -y -qq openssh-client git jq curl ca-certificates
 if [ -n "$addr" ] && ! sudo test -f /etc/wireguard/wg0.conf; then
     sudo apt-get install -y -qq wireguard-tools
     priv=$(wg genkey)
+    psk=$(wg genpsk)
     sudo install -d -m 700 /etc/wireguard
-    printf '[Interface]\nAddress = %s/32\nPrivateKey = %s\nMTU = 1220\n\n[Peer]\nPublicKey = %s\nEndpoint = %s:51820\nAllowedIPs = 10.77.0.1/32\nPersistentKeepalive = 25\n' \
-        "$addr" "$priv" "$vpskey" "$endpoint" | sudo tee /etc/wireguard/wg0.conf >/dev/null
+    printf '[Interface]\nAddress = %s/32\nPrivateKey = %s\nMTU = 1220\n\n[Peer]\nPublicKey = %s\nPresharedKey = %s\nEndpoint = %s:51820\nAllowedIPs = 10.77.0.1/32\nPersistentKeepalive = 25\n' \
+        "$addr" "$priv" "$vpskey" "$psk" "$endpoint" | sudo tee /etc/wireguard/wg0.conf >/dev/null
     sudo chmod 600 /etc/wireguard/wg0.conf
 fi
 sudo test -f /etc/wireguard/wg0.conf && sudo systemctl enable --now wg-quick@wg0
@@ -68,5 +69,8 @@ fi
 echo ""
 echo "add these on the VPS, then run: vault-pull && ls ~/memory"
 echo ""
-[ -n "$addr" ] && echo "  wireguard peer: $(sudo sed -n 's/^PrivateKey = //p' /etc/wireguard/wg0.conf | wg pubkey) allowed-ips $addr/32"
+if [ -n "$addr" ]; then
+    echo "  wireguard peer: $(sudo sed -n 's/^PrivateKey = //p' /etc/wireguard/wg0.conf | wg pubkey) allowed-ips $addr/32"
+    echo "  preshared key:  $(sudo sed -n 's/^PresharedKey = //p' /etc/wireguard/wg0.conf)"
+fi
 echo "  ssh key:        $(cat ~/.ssh/id_ed25519.pub)"
