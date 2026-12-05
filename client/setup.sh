@@ -26,7 +26,7 @@ esac
 here=$(cd "$(dirname "$0")" && pwd)
 
 sudo apt-get update -qq
-sudo apt-get install -y -qq openssh-client git jq curl ca-certificates
+sudo apt-get install -y -qq openssh-client git jq curl ca-certificates neovim
 
 # The path from home only carries 1280 byte packets, so the tunnel's MTU is
 # 1220 to leave room for WireGuard's own header.
