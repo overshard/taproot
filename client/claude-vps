@@ -1,5 +1,15 @@
 #!/bin/sh
 # Claude Code inside the VPS's claude container, for when remote control is
-# down or needs a fresh /login.
+# down or needs a fresh /login. Each argument is single quoted for the remote
+# shell, so `claude-vps -p "what's (still) open?"` arrives as one argument, and
+# a tty is only asked for when there is one, so scripts and pipes work too.
 vault-pull
-exec ssh -t vps sudo docker exec -it -u dev -w /home/dev/code claude claude "$@"
+args=
+for a in "$@"; do
+    args="$args '$(printf '%s' "$a" | sed "s/'/'\\\\''/g")'"
+done
+if [ -t 0 ]; then
+    exec ssh -t vps "sudo docker exec -it -u dev -w /home/dev/code claude claude$args"
+else
+    exec ssh vps "sudo docker exec -i -u dev -w /home/dev/code claude claude$args"
+fi
