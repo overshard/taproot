@@ -1,14 +1,23 @@
 #!/bin/sh
 # Brings the read-only vault mirror up to date from the VPS, cloning it the
-# first time. Quiet and on a short timeout, so a client that can't reach the
-# VPS keeps working from its last copy. vault-upload-pack on the VPS only
-# serves fetches, so this mirror can never push.
+# first time. vault-upload-pack on the VPS only serves fetches, so this mirror
+# can never push. From the SessionStart hook it's quiet and on a short timeout,
+# so a client that can't reach the VPS keeps working from its last copy. Run
+# by hand it shows errors and takes as long as it needs, which a first clone
+# or a big day of transcripts can.
+if [ -t 1 ]; then
+    limit=0 quiet= out=/dev/stdout
+else
+    limit=${VAULT_PULL_TIMEOUT:-25} quiet=-q out=/dev/null
+fi
 if [ -d "$HOME/memory/.git" ]; then
     # git keeps --upload-pack for the clone only, so fetches need it in config.
     git -C "$HOME/memory" config remote.origin.uploadpack vault-upload-pack
-    timeout 20 git -C "$HOME/memory" pull -q --ff-only >/dev/null 2>&1
+    timeout "$limit" git -C "$HOME/memory" pull $quiet --ff-only > "$out" 2>&1
 else
-    timeout 60 git clone -q -c remote.origin.uploadpack=vault-upload-pack \
-        --upload-pack=vault-upload-pack vps:memory "$HOME/memory" >/dev/null 2>&1
+    timeout "$limit" git clone $quiet -c remote.origin.uploadpack=vault-upload-pack \
+        --upload-pack=vault-upload-pack vps:memory "$HOME/memory" > "$out" 2>&1
 fi
+status=$?
+[ -t 1 ] && exit "$status"
 exit 0
