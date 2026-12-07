@@ -10,7 +10,7 @@ jobs, and it pushes both to the `reminders` ntfy topic on Isaac's phone with a
 Snooze 1h button. He can see and edit everything at https://cron.bythewood.me.
 
 - **Events** are anything on a day. Plain reminders, birthdays, holidays, todos,
-  appointments, time off and Partner's shifts all go here, and each one carries
+  appointments, time off and his partner's shifts all go here, and each one carries
   its own alerts.
 - **Jobs** are checks and quotes, things that run and look something up. Only
   use a job when the model has to go and find something out.
@@ -63,7 +63,7 @@ An event is:
 }
 ```
 
-- `category` is `event`, `todo`, `birthday`, `holiday`, `off` or `partner`.
+- `category` is `event`, `todo`, `birthday`, `holiday`, `off` or `partner`, the last for his partner's shifts.
 - Leave out `start_time` for an all-day event. `end` is the last day of a span
   and is inclusive. An `end_time` earlier than `start_time` is the next morning,
   so an 11p to 7a shift is `23:00` to `07:00`.
@@ -71,7 +71,7 @@ An event is:
   and `exdates` are dates it skips.
 - Leave `alerts` out for the category's defaults, which are what he usually
   wants. A birthday gets a week before and the day of at 6am, a todo the day of
-  at 6am, and Partner's shifts get none. `[]` means no alerts. An alert is
+  at 6am, and the partner's shifts get none. `[]` means no alerts. An alert is
   `{"days_before": 1, "at_time": "18:00"}` or `{"minutes_before": 30}` for a
   timed event.
 - A todo only gets a date when he gave one. Otherwise leave out `start` and
