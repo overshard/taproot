@@ -9,7 +9,7 @@ My notes vault at `~/code/memory` gets written by Claude without me asking. Hook
 | `vault-claude.sh` | The one headless `claude -p` every job runs, on sonnet, and it logs one line per run |
 | `vault-scribe.sh` | Hands a transcript's typed text since its last run to `vault-claude.sh` to write up |
 | `vault-capture.sh` | The Stop, PreCompact and SessionEnd hook that starts the scribe in the background |
-| `vault-digest.sh` | The SessionStart hook that puts the newest journal Open lines in front of Claude |
+| `vault-digest.sh` | The SessionStart hook that puts `access.md`, the item labels of `open.md` and the newest journal headings in front of Claude, kept under the 10,000 character hook limit |
 | `vault-sweep.sh` | The nightly job, the scribe over the last two days and then a tidy of notes changed since the last one |
 | `vault-transcript.py` | Copies each session word for word into the vault's `transcripts/` with secrets redacted, called by the scribe |
 
