@@ -10,6 +10,9 @@ description = "A quoted password value"
 regex = '''(?i)passw(?:or)?d["']?\s*[:=]\s*["']([^"'\s$<*]{8,})["']'''
 secretGroup = 1
 
+[rules.allowlist]
+stopwords = ["[redacted:"]
+
 [allowlist]
 description = "Public keys and hashes that look like secrets"
 regexTarget = "line"
