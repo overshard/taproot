@@ -21,7 +21,7 @@ mkdir -p "$(dirname "$LOG")"
 cd "$VAULT" || exit 1
 # The transcript quotes text strangers wrote, so it gets no shell at all, reads
 # only the vault and DIR, and can't write the files every session loads or
-# anything git runs. dontAsk refuses whatever isn't listed here.
+# anything git runs. transcripts/ is full of tool output, so it can't read that. dontAsk refuses whatever isn't listed here.
 out=$(claude -p "$prompt" \
     --setting-sources "" \
     --model sonnet \
@@ -35,6 +35,8 @@ out=$(claude -p "$prompt" \
         "Edit(/$VAULT/CLAUDE.md)" "Write(/$VAULT/CLAUDE.md)" \
         "Edit(/$VAULT/**/CLAUDE*.md)" "Write(/$VAULT/**/CLAUDE*.md)" \
         "Edit(/$VAULT/**/.claude/**)" "Write(/$VAULT/**/.claude/**)" \
+        "Read(/$VAULT/transcripts/**)" "Edit(/$VAULT/transcripts/**)" "Write(/$VAULT/transcripts/**)" \
+        "Edit(/$VAULT/.ignore)" "Write(/$VAULT/.ignore)" \
     --no-session-persistence \
     --output-format json \
     --add-dir "$dir" < /dev/null 2>&1)
