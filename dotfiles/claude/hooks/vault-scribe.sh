@@ -22,6 +22,10 @@ mkdir -p "$STATE"
 exec 9>"$STATE/lock"
 flock -w 900 9 || exit 0
 
+# Keep the whole session word for word too, committed before the scribe's notes.
+mkdir -p "$HOME/.claude/state/vault-transcript"
+python3 "$here/vault-transcript.py" "$transcript" >> "$HOME/.claude/state/vault-transcript/log" 2>&1
+
 mark="$STATE/$session"
 done_lines=$(cat "$mark" 2>/dev/null || echo 0)
 total=$(wc -l < "$transcript")
