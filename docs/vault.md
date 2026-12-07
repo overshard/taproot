@@ -11,6 +11,7 @@ My notes vault at `~/code/memory` gets written by Claude without me asking. Hook
 | `vault-capture.sh` | The Stop, PreCompact and SessionEnd hook that starts the scribe in the background |
 | `vault-digest.sh` | The SessionStart hook that puts the newest journal Open lines in front of Claude |
 | `vault-sweep.sh` | The nightly job, the scribe over the last two days and then a tidy of notes changed since the last one |
+| `vault-transcript.py` | Copies each session word for word into the vault's `transcripts/` with secrets redacted, called by the scribe |
 
 Stop starts the scribe every 8 typed messages (`EVERY` in `vault-capture.sh`), and PreCompact and SessionEnd always start it. It runs detached with `setsid`, so the session never waits on it.
 
@@ -19,6 +20,18 @@ The `claude -p` flags in `vault-claude.sh` all have a reason. `--setting-sources
 Before it commits, `vault-claude.sh` checks the journals. They're append only, but sonnet has used Write on a whole day and wiped it, so any journal that lost more than 5 lines is put back from git, a `guard restored` line goes in the log, and the run fails so the scribe files that part again next time. Untracked files that aren't `.md` get deleted, since it has left temp files like `2026-11-24.md.new` behind before.
 
 Thin clients get journaled too. `client/vault-push` is their PreCompact and SessionEnd hook, and it copies the session's transcript over ssh into `~/.claude/state/vault-inbox/` here and starts the scribe on it. The sweep reads that directory as well, so a push that the scribe missed still gets picked up that night.
+
+## Transcripts
+
+The notes are summaries, so `vault-transcript.py` also keeps every session in full in the vault's `transcripts/YYYY/MM/`, one Markdown file per session and a folder per session for its subagents. It runs inside `vault-scribe.sh` under the same lock, so every scribe run and the nightly sweep update the transcript too, and it commits its own files before the scribe's run so the two never mix. It keeps typed messages, replies, every tool call and every tool result in full, including the big ones Claude Code spills to `tool-results/`. It drops images, the empty thinking blocks and their signatures, and Claude Code's bookkeeping records.
+
+Secrets get replaced with `[redacted:NAME]` before anything is written, in three passes. First every real secret value on the box, read fresh each run from orchard's `.env` files, `~/.restic`, `~/.claude/*.token`, the Claude login and ssh keys. Then known token shapes like `sk-ant-` and Bearer headers. Then gitleaks with `vault-transcript.toml`. If a real value somehow survives, or a new render is shorter than the committed one, the file goes to `~/.claude/state/vault-transcript/held/` instead of git and a line goes in the log.
+
+To backfill or catch up by hand, run it alone and niced, `nice -n 19 ionice -c3 dotfiles/claude/hooks/vault-transcript.py --all`, and add `--dry-run DIR` to render into DIR without committing. It skips files touched in the last 30 minutes and commits one day at a time.
+
+When a secret is rotated, add the old value to `~/.claude/state/vault-transcript/retired` as `NAME<tab>value` first, or it stops being redacted. If one ever lands in a committed transcript, rotate it rather than rewriting history, since every thin client would need a fresh clone after a rewrite.
+
+To undo it, take the `vault-transcript.py` line out of `vault-scribe.sh`. Nothing else depends on it, and `git rm -r transcripts` in the vault removes the files but not the history.
 
 ## State and logs
 
@@ -30,6 +43,10 @@ Everything lives in `~/.claude/state/`, which is in the restic backed `.claude` 
 - `vault-scribe/sweep-head` is the vault commit the last tidy ended on.
 - `vault-inbox/<session>.jsonl` is a thin client's transcript as of its last push. Nothing cleans these up and they're small, delete old ones by hand if they pile up.
 - `vault-capture/<session>` is the message count at the last Stop that started a scribe.
+- `vault-transcript/marks/` holds the size each transcript was at its last commit, so an unchanged one is skipped. Delete a mark to redo that file.
+- `vault-transcript/log` has every redaction count, held file and commit failure, with names and counts only.
+- `vault-transcript/held/` is where a file waits when it was refused, and `retired` is the list of rotated secrets.
+- `transcripts-raw/` is a gzipped copy of every source transcript, so a converter bug can be fixed later by converting again. It's never committed.
 
 ## The hooks in settings.json
 
