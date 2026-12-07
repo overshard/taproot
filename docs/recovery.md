@@ -18,7 +18,8 @@ fresh. The tunnel credentials come back from Cloudflare and the bare repos on
 
 None of these are in any backup.
 
-- Bitwarden. The master password and its 2FA recovery code are on the offline paper copy.
+- Bitwarden. The master password and its 2FA recovery code are on the offline
+  paper copy.
 - Out of Bitwarden, the B2 application key id and key for `overshard-backups`,
   the restic password for the `webdev` repo, and the passphrase for the new
   `/srv`. The restic password is also on the paper, since without it the
