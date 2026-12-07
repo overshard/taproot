@@ -1,0 +1,20 @@
+# gitleaks rules for the transcripts vault-transcript.py writes. Anything found
+# is replaced with [redacted:...], so a false positive only hides a harmless
+# string and the allowlist stays short.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "password"
+description = "A quoted password value"
+regex = '''(?i)passw(?:or)?d["']?\s*[:=]\s*["']([^"'\s$<*]{8,})["']'''
+secretGroup = 1
+
+[allowlist]
+description = "Public keys and hashes that look like secrets"
+regexTarget = "line"
+regexes = [
+  '''PublicKey\s*=''',
+  '''\bh1:[A-Za-z0-9+/]{43}=''',
+  '''Sec-WebSocket-Key''',
+]
