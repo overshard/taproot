@@ -50,6 +50,24 @@ grep -q '^Host vps$' ~/.ssh/config 2>/dev/null || printf 'Host vps\n  HostName 1
 chmod 600 ~/.ssh/config
 
 sudo timedatectl set-timezone America/New_York
+
+# An Android update can wipe /etc in the phone's VM, so these are set here
+# rather than by hand. journald is capped at 50MB on every client.
+sudo install -d /etc/systemd/journald.conf.d
+printf '[Journal]\nSystemMaxUse=50M\n' | sudo tee /etc/systemd/journald.conf.d/50-thin-client.conf >/dev/null
+sudo systemctl restart systemd-journald
+# The phone has little RAM behind zram, so it gets a 2GB swapfile used after
+# zram. WSL manages its own swap from .wslconfig, so it's skipped there.
+if ! grep -qi microsoft /proc/version; then
+    if [ ! -f /swapfile ]; then
+        sudo fallocate -l 2G /swapfile
+        sudo chmod 600 /swapfile
+        sudo mkswap -q /swapfile
+    fi
+    grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw,pri=10 0 0' | sudo tee -a /etc/fstab >/dev/null
+    grep -q '^/swapfile ' /proc/swaps || sudo swapon -p 10 /swapfile
+fi
+
 ln -sfn "$here/../dotfiles/gitconfig" ~/.gitconfig
 install -m 755 "$here/claude-vps" "$here/unlock-vps" "$here/vault-pull" "$here/vault-push" ~/.local/bin/
 command -v claude >/dev/null || [ -x ~/.local/bin/claude ] || curl -fsSL https://claude.ai/install.sh | bash
