@@ -63,6 +63,7 @@ LABELLED = [
     ("totp", re.compile(r"(\"totp\":\s*\")([A-Za-z2-7]{16,})(?=\")")),
     ("url-token", re.compile(r"([?&](?:access_token|refresh_token|client_secret|auth_token)=)([^&\s\"'\\]{8,})")),
     ("wireguard-key", re.compile(r"((?:PrivateKey|PresharedKey)\s*=\s*)([A-Za-z0-9+/]{42,43}=)")),
+    ("wireguard-key", re.compile(r"((?:preshared|private) key:\s+)([A-Za-z0-9+/]{42,43}=)", re.I)),
     ("env-secret", re.compile(r"(\b[A-Z0-9_]*(?:PASSWORD|SECRET|TOKEN|PSK)=)(?![$<*])(\S{16,})")),
 ]
 
@@ -80,7 +81,12 @@ def known_secrets(homes=(HOME,)):
 
     def add(name, value):
         value = value.strip().strip("'\"")
-        if len(value) >= 12 and not re.fullmatch(r"[a-z]+", value):
+        # Google app passwords are 16 lowercase letters, shown in groups of four.
+        if re.fullmatch(r"[a-z]{4}( ?[a-z]{4}){3}", value):
+            flat = value.replace(" ", "")
+            for form in (flat, " ".join(flat[i:i + 4] for i in range(0, 16, 4))):
+                found.setdefault(form, name)
+        elif len(value) >= 12 and not re.fullmatch(r"[a-z]+", value):
             found.setdefault(value, name)
 
     for home in homes:
@@ -105,7 +111,8 @@ def add_home(home, add):
                         add(name.strip(), value)
         except OSError:
             pass
-    for path in [home / ".restic/password", *home.glob(".claude/*.token")]:
+    for path in [home / ".restic/password", home / ".claude/cron.key", home / ".claude/delistd/imap-pass",
+                 *home.glob(".claude/*.token")]:
         try:
             add(path.name, path.read_text())
         except OSError:
