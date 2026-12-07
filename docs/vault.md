@@ -43,6 +43,7 @@ Everything lives in `~/.claude/state/`, which is in the restic backed `.claude` 
 - `vault-scribe/sweep-head` is the vault commit the last tidy ended on.
 - `vault-inbox/<session>.jsonl` is a thin client's transcript as of its last push. Nothing cleans these up and they're small, delete old ones by hand if they pile up.
 - `vault-capture/<session>` is the message count at the last Stop that started a scribe.
+- `vault-capture.log` has one line per scribe start with the hook event, so `grep SessionEnd` shows whether session ends are being caught.
 - `vault-transcript/marks/` holds the size each transcript was at its last commit, so an unchanged one is skipped. Delete a mark to redo that file.
 - `vault-transcript/log` has every redaction count, held file and commit failure, with names and counts only.
 - `vault-transcript/held/` is where a file waits when it was refused, and `retired` is the list of rotated secrets.

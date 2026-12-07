@@ -26,5 +26,7 @@ if [ "$event" = Stop ]; then
     echo "$said" > "$mark"
 fi
 
+# One line per scribe start, so it's easy to check SessionEnd really fires.
+printf '%s %s %s\n' "$(date -Is)" "$event" "$session" >> "$STATE.log"
 setsid -f "$SCRIBE" "$transcript" < /dev/null > /dev/null 2>&1
 exit 0
