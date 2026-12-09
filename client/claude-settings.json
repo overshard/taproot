@@ -10,6 +10,11 @@
             "type": "command",
             "command": "$HOME/.local/bin/vault-pull",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "$HOME/taproot/client/setup.sh --check || true",
+            "timeout": 60
           }
         ]
       }
