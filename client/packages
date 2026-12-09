@@ -1,0 +1,10 @@
+# Packages setup.sh makes sure are installed, one per line. Anything else on
+# the device is left alone.
+ca-certificates
+curl
+git
+jq
+neovim
+nftables
+openssh-client
+wireguard-tools
