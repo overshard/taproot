@@ -10,8 +10,30 @@ Playwright MCP server. The MCP streams the full accessibility tree and screensho
 into context on every step (~4x the tokens). The CLI writes that state to disk and lets
 you read only the snapshot lines you need. Same browser, far cheaper context.
 
-The claude container already ships Playwright Chromium and Firefox at `/opt/playwright-browsers`
-(symlinked to `/opt/google/chrome/chrome`), so no extra browser download is needed.
+The claude container ships Playwright's Firefox at `/opt/playwright-browsers` and nothing
+else, since Isaac uses Firefox for everything and Chromium was dropped to save space. Don't
+pass `--browser chrome` or run `install-browser`, there's no Chromium and the image is what
+decides which browsers exist.
+
+## A normal looking browser
+
+`~/.playwright/cli.config.json` is the global config, baked in from
+`containers/claude/playwright/` in taproot. It makes Firefox the default and sets it up to
+look like a plain desktop Firefox to the sites it visits:
+
+- The real Firefox 151 user agent on Linux, left alone so it matches the engine. Don't
+  override it to a different version or OS, since a UA that disagrees with the engine is
+  easier to spot than the default.
+- `en-US`, America/New_York, a 1920x1080 screen with a maximised window's viewport, and
+  the light color scheme.
+- The built-in PDF viewer on, so `navigator.plugins` has the usual five entries.
+- `normal-browser.js` as an init script, which makes `navigator.webdriver` false.
+
+What it can't hide: the VPS is an OVH datacenter IP, so Cloudflare and other bot walls
+can still block it however normal the browser looks. WebGL doesn't work headless here
+since there's no GPU, so any check that wants a WebGL renderer fails. A project's own
+`.playwright/cli.config.json` merges over the global one, so it only needs the settings
+it changes.
 
 ## Setup
 
