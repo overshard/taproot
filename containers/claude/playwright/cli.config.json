@@ -1,0 +1,20 @@
+{
+  "browser": {
+    "browserName": "firefox",
+    "launchOptions": {
+      "firefoxUserPrefs": {
+        "pdfjs.disabled": false,
+        "intl.accept_languages": "en-US, en",
+        "privacy.globalprivacycontrol.enabled": false
+      }
+    },
+    "contextOptions": {
+      "locale": "en-US",
+      "timezoneId": "America/New_York",
+      "screen": { "width": 1920, "height": 1080 },
+      "viewport": { "width": 1920, "height": 947 },
+      "colorScheme": "light"
+    },
+    "initScript": ["/home/dev/.playwright/normal-browser.js"]
+  }
+}

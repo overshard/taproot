@@ -2,7 +2,7 @@
 #
 # The VPS's Claude Code container, run by compose.yml beside this file. Debian 13
 # with Go, Python (uv), Bun, the Docker CLI, gh, typst and Playwright with
-# Chromium and Firefox, and no nodejs, npm or Rust. Work lives in the volumes,
+# Firefox only, and no nodejs, npm or Rust. Work lives in the volumes,
 # so the container itself is disposable.
 #
 # Gotchas: docker.sock is root-owned 660, so docker needs sudo in here. Bind
@@ -99,18 +99,16 @@ RUN ln -snf /usr/share/zoneinfo/UTC /etc/localtime && echo "UTC" > /etc/timezone
 
 # The pin matters. 0.1.14 drives a page, while 0.1.18 and unpinned both die with
 # "No usable sandbox" under Docker on WSL2, so drive a real page after
-# any bump. Some tools want Chrome at the /opt path, hence the symlink.
+# any bump. The config in playwright/ makes Firefox the default and sets it up
+# to look like a normal desktop browser.
 ARG PLAYWRIGHT_CLI_VERSION=0.1.14
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers
 RUN bun install -g @playwright/cli@${PLAYWRIGHT_CLI_VERSION} && \
     playwright-cli --help >/dev/null && \
     CORE="$(find /usr/local/install/global -path '*/playwright-core/cli.js' | head -1)" && \
     test -n "$CORE" && \
-    node "$CORE" install --with-deps chromium firefox && \
+    node "$CORE" install --with-deps firefox && \
     chmod -R a+rx /opt/playwright-browsers && \
-    mkdir -p /opt/google/chrome && \
-    ln -snf /opt/playwright-browsers/chromium-*/chrome-linux64/chrome /opt/google/chrome/chrome && \
-    test -x /opt/google/chrome/chrome && \
     rm -rf /var/lib/apt/lists/*
 
 # Debian's /etc/profile assigns PATH outright, so a login shell drops everything
@@ -133,6 +131,7 @@ COPY dotfiles/bash_aliases /home/dev/.bash_aliases
 COPY dotfiles/gitconfig /home/dev/.gitconfig
 
 COPY containers/claude/scripts/ /home/dev/scripts/
+COPY containers/claude/playwright/ /home/dev/.playwright/
 
 # .claude.json lives in the volume so auth survives a rebuild.
 RUN mkdir -p /home/dev/code /home/dev/.claude /home/dev/.ssh /home/dev/.restic /home/dev/orchard-backup && \
