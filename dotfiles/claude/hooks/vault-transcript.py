@@ -282,6 +282,16 @@ def render(path, device, meta=None):
         if "first" not in header and ts:
             header["first"] = ts
         if t == "user":
+            origin = rec.get("origin") or {}
+            # Messages from another session arrive as isMeta, and some sessions get nothing else.
+            if origin.get("kind") == "peer":
+                human = True
+                body = origin.get("body") or rec.get("message", {}).get("content")
+                if not isinstance(body, str):
+                    body = json.dumps(body, ensure_ascii=False)
+                name = origin.get("name") or origin.get("from") or "?"
+                out.append(f"### [{stamp(ts)}] message from session {name}\n\n" + fence(body))
+                continue
             if rec.get("isMeta"):
                 continue
             content = rec.get("message", {}).get("content")
