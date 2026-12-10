@@ -101,6 +101,5 @@
       }
     ]
   },
-  "cleanupPeriodDays": 36500,
-  "autoCompactWindow": 400000
+  "cleanupPeriodDays": 36500
 }
