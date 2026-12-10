@@ -161,7 +161,7 @@ WORKDIR /home/dev
 USER dev
 
 # The installer checks the binary against its manifest, so pinning the version is enough.
-ARG CLAUDE_VERSION=2.1.330
+ARG CLAUDE_VERSION=2.1.341
 RUN curl -fsSL https://claude.ai/install.sh | bash -s "${CLAUDE_VERSION}"
 
 # One idle session is pre-created in ~/code at boot. That is what makes Claude Code
