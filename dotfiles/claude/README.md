@@ -46,7 +46,7 @@ wiring, after `~/code/taproot` is cloned:
 
 ```bash
 mkdir -p ~/.claude/skills
-for s in journal playwright quick remind; do ln -snf ~/code/taproot/dotfiles/claude/skills/$s ~/.claude/skills/$s; done
+for s in journal playwright remind; do ln -snf ~/code/taproot/dotfiles/claude/skills/$s ~/.claude/skills/$s; done
 ln -snf ~/code/taproot/dotfiles/claude/status-line.sh ~/.claude/status-line.sh
 # settings.json is machine-local, so copy the template instead of symlinking:
 cp ~/code/taproot/dotfiles/claude/settings.json ~/.claude/settings.json   # then re-add machine-local bits
