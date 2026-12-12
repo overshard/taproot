@@ -67,9 +67,10 @@ put() {
     printf '%s\n' "$2" | sudo -n tee "$1" >/dev/null
 }
 # link makes $2 a symlink to $1, keeping a real file that was there as
-# $2.before-client unless $3 says it can go.
+# $2.before-client unless $3 says it can go. A link that resolves to $1 by
+# another path, like client/../dotfiles, counts as right.
 link() {
-    if [ -L "$2" ] && [ "$(readlink "$2")" = "$1" ]; then ok "$2 links to $1"; return; fi
+    if [ -L "$2" ] && [ "$(readlink -f "$2")" = "$(readlink -f "$1")" ]; then ok "$2 links to $1"; return; fi
     needs "$2 should link to $1" || return
     if [ -e "$2" ] && [ ! -L "$2" ] && [ "${3:-}" != replace ]; then
         mv "$2" "$2.before-client"
