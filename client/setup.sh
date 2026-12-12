@@ -62,7 +62,7 @@ failed() {
 # it wrote one.
 put() {
     if printf '%s\n' "$2" | sudo -n cmp -s - "$1"; then ok "$1"; return 1; fi
-    needs "$1 is out of date" || return 1
+    if sudo -n test -e "$1"; then needs "$1 is out of date"; else needs "$1 is missing"; fi || return 1
     sudo -n install -d "$(dirname "$1")"
     printf '%s\n' "$2" | sudo -n tee "$1" >/dev/null
 }
