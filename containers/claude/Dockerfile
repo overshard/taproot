@@ -142,8 +142,10 @@ RUN mkdir -p /home/dev/code /home/dev/.claude /home/dev/.ssh /home/dev/.restic /
     ln -s /home/dev/.claude/.claude.json /home/dev/.claude.json && \
     ln -s code/memory/workspace.md /home/dev/CLAUDE.md && \
     printf '%s\n' \
-    'Host *' \
+    'Host github.com' \
     '  IdentityFile ~/.ssh/github_key' \
+    '' \
+    'Host *' \
     '  IdentitiesOnly yes' \
     '  StrictHostKeyChecking accept-new' \
     '  UpdateHostKeys yes' \
