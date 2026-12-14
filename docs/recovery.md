@@ -19,7 +19,10 @@ fresh. The tunnel credentials come back from Cloudflare and the bare repos on
 None of these are in any backup.
 
 - Bitwarden. The master password and its 2FA recovery code are on the offline
-  paper copy.
+  paper copy. **NOTE:** Bitwarden here is pass.bythewood.me, which runs on the
+  VPS you're rebuilding, so it's down too. Read what you need from the cached
+  vault in a signed in Bitwarden app on the phone or desktop, and fall back to
+  the paper copy if none of them still has it.
 - Out of Bitwarden, the B2 application key id and key for `overshard-backups`,
   the restic password for the `webdev` repo, and the passphrase for the new
   `/srv`. The restic password is also on the paper, since without it the
@@ -78,6 +81,15 @@ sudo cryptsetup open /var/lib/srv.luks srv
 sudo mkfs.ext4 /dev/mapper/srv
 sudo cryptsetup close srv
 ```
+
+A damaged LUKS header loses everything on `/srv`, so keep a copy of it off the
+box. It still needs the passphrase to open anything:
+
+```sh
+sudo cryptsetup luksHeaderBackup /var/lib/srv.luks --header-backup-file /root/srv-luks-header.img
+```
+
+Restore it with `cryptsetup luksHeaderRestore` and the same file.
 
 Then one line in `/etc/crypttab` and one in `/etc/fstab`. There is no
 `srv.mount` file, systemd writes that unit from the fstab line, and `noauto`
