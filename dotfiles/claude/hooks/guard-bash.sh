@@ -12,9 +12,9 @@
 cmd=$(jq -r '.tool_input.command // empty' 2>/dev/null)
 [ -n "$cmd" ] || exit 0
 
-# One line, no quotes and no line continuations, so "-v '/:/host'" and a flag
-# on the next line still match.
-flat=$(printf '%s' "$cmd" | sed -e ':a' -e 'N' -e '$!ba' -e 's/\\\n/ /g' | tr '\n\t' '  ' | tr -d "\"'")
+# One line, no quotes, backslashes or line continuations, so "-v '/:/host'",
+# doc\ker and a flag on the next line still match.
+flat=$(printf '%s' "$cmd" | sed -e ':a' -e 'N' -e '$!ba' -e 's/\\\n/ /g' | tr '\n\t' '  ' | tr -d "\"'\\\\")
 
 deny() {
     echo "guard-bash: refused, $1. This box's Docker socket is root on the host, so ask Isaac to run it by hand if it's really needed." >&2
@@ -50,7 +50,7 @@ flat=$(printf '%s' "$flat" | sed -E 's#(^| )(-v|--volume)(=| )/etc:/[A-Za-z0-9/_
 
 # Only a named volume may be mounted from here. A path, a variable or the
 # socket as the source is refused, however it's spelled.
-if printf '%s' "$flat" | grep -Eq -- '(^| )(-v|--volume)(=| )?[^A-Za-z0-9 ][^ ]*:'; then
+if printf '%s' "$flat" | grep -Eq -- '(^| )(-[A-Za-z]*v|--volume)(=| )?[^A-Za-z0-9 ][^ ]*:'; then
     deny "mounting anything but a named volume"
 fi
 if printf '%s' "$flat" | grep -Eq -- '--mount[= ][^ ]*(type=bind|(source|src)=[^A-Za-z0-9])'; then
