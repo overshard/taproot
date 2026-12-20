@@ -15,7 +15,7 @@ and `~/.ssh`, each tagged with `$RESTIC_HOST`, which is `vps` now. The desktop's
 last snapshot is still in there as host `desktop` with its Claude history.
 
 The snapshot also has `~/orchard-backup`, a copy of every orchard volume except
-logging and llm-models that `orchard-dump` takes right before. Databases in it
+logging that `orchard-dump` takes right before. Databases in it
 come from `sqlite3 .backup`, so they're consistent even though the sites are
 running. To put one back, restore the snapshot with `restic-restore` and then
 run `orchard-restore <volume>` inside the container, like `orchard-restore blog`.

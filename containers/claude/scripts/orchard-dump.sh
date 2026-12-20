@@ -7,8 +7,7 @@
 # the VPS, where compose mounts the claude-orchard-backup volume there.
 #
 # Every orchard-* volume is copied except the ones in SKIP. logging ages out
-# anyway and llm-models is model downloads, and both are big enough to matter
-# against B2's free 10GB. dns' certificate and ACME key are reissued on their
+# anyway and is big enough to matter against B2's free 10GB. dns' certificate and ACME key are reissued on their
 # own, and its query log is cut from the copy, since a lookup log with client
 # addresses shouldn't sit in B2 for six months.
 #
@@ -20,7 +19,7 @@
 
 set -eu
 
-SKIP="orchard-logging-data orchard-llm-models orchard-dns-tls orchard-dns-acme"
+SKIP="orchard-logging-data orchard-dns-tls orchard-dns-acme"
 OUT_VOLUME=claude-orchard-backup
 IMAGE=overshard/claude:latest
 
