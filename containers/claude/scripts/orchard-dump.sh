@@ -7,9 +7,10 @@
 # the VPS, where compose mounts the claude-orchard-backup volume there.
 #
 # Every orchard-* volume is copied except the ones in SKIP. logging ages out
-# anyway and is big enough to matter against B2's free 10GB. dns' certificate and ACME key are reissued on their
-# own, and its query log is cut from the copy, since a lookup log with client
-# addresses shouldn't sit in B2 for six months.
+# anyway and is big enough to matter against B2's free 10GB. dns' certificate
+# and ACME key are reissued on their own, and its query log is cut from the
+# copy, since a lookup log with client addresses shouldn't sit in B2 for six
+# months.
 #
 # SQLite files go through sqlite3 .backup, since a plain copy of a live
 # database and its WAL can catch it half written. Each one is read as its
