@@ -22,6 +22,10 @@ It's reached over WireGuard only, `ssh debian@10.77.0.1`, with `MTU = 1220` on b
 
 Claude maintains the host from inside the container with `on-host`, which runs a command as root there, like `on-host systemctl status docker` or `on-host sh -s < script.sh`. The guard hook refuses the same flags typed any other way, and the Claude settings allow `Bash(on-host:*)`. Save what a file was before changing it and say how to undo it.
 
+## The browser
+
+There's no browser in the container. `browser` in `containers/claude/scripts` drives the Brave that orchard runs at browser.bythewood.me, over DevTools on the `orchard-browser` network, and the browser skill in `dotfiles/claude/skills` says how. The container isn't on that network after a recreate, so run `sudo docker network connect orchard-browser claude` once it's back. The firewall lines that keep that Brave off private addresses are in `docs/firewall.md`.
+
 ## Thin clients
 
 Desktop WSL, laptop WSL and the phone are thin clients set up by `client/setup.sh`, with WireGuard, ssh and a read-only copy of the vault.
