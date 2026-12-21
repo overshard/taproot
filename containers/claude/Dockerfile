@@ -1,9 +1,9 @@
 # claude
 #
 # The VPS's Claude Code container, run by compose.yml beside this file. Debian 13
-# with Go, Python (uv), Bun, the Docker CLI, gh, typst and Playwright with
-# Firefox only, and no nodejs, npm or Rust. Work lives in the volumes,
-# so the container itself is disposable.
+# with Go, Python (uv), Bun, the Docker CLI, gh and typst, and no nodejs, npm,
+# Rust or browser. The browser is orchard's, driven with scripts/browser. Work
+# lives in the volumes, so the container itself is disposable.
 #
 # Gotchas: docker.sock is root-owned 660, so docker needs sudo in here. Bind
 # mounts under /home/dev silently mount empty, because the daemon resolves paths
@@ -97,20 +97,6 @@ RUN curl -fsSL -o /tmp/gh.tar.gz \
 
 RUN ln -snf /usr/share/zoneinfo/UTC /etc/localtime && echo "UTC" > /etc/timezone
 
-# The pin matters. 0.1.14 drives a page, while 0.1.18 and unpinned both die with
-# "No usable sandbox" under Docker on WSL2, so drive a real page after
-# any bump. The config in playwright/ makes Firefox the default and sets it up
-# to look like a normal desktop browser.
-ARG PLAYWRIGHT_CLI_VERSION=0.1.14
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright-browsers
-RUN bun install -g @playwright/cli@${PLAYWRIGHT_CLI_VERSION} && \
-    playwright-cli --help >/dev/null && \
-    CORE="$(find /usr/local/install/global -path '*/playwright-core/cli.js' | head -1)" && \
-    test -n "$CORE" && \
-    node "$CORE" install --with-deps firefox && \
-    chmod -R a+rx /opt/playwright-browsers && \
-    rm -rf /var/lib/apt/lists/*
-
 # Debian's /etc/profile assigns PATH outright, so a login shell drops everything
 # the ENV added. The ENV still covers plain `docker exec`.
 RUN printf '%s\n' \
@@ -131,11 +117,11 @@ COPY dotfiles/bash_aliases /home/dev/.bash_aliases
 COPY dotfiles/gitconfig /home/dev/.gitconfig
 
 COPY containers/claude/scripts/ /home/dev/scripts/
-COPY containers/claude/playwright/ /home/dev/.playwright/
 
 # .claude.json lives in the volume so auth survives a rebuild.
 RUN mkdir -p /home/dev/code /home/dev/.claude /home/dev/.ssh /home/dev/.restic /home/dev/orchard-backup && \
     for f in /home/dev/scripts/*.sh; do mv "$f" "${f%.sh}"; done && \
+    mv /home/dev/scripts/browser.js /home/dev/scripts/browser && \
     chmod +x /home/dev/scripts/* && \
     chmod 700 /home/dev/.restic && \
     echo "source ~/.bash_aliases" >> /home/dev/.bashrc && \
