@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts `claude mcp login orchard` in the background and prints the authorize URL.
-# The login listens on a localhost port inside this container, so the browser
-# that finishes the sign in has to be playwright-cli here and not Isaac's phone.
+# The login listens on a localhost port inside this container, so the callback
+# has to be fetched from here and not from Brave or Isaac's phone.
 set -euo pipefail
 dir=${1:?usage: start-login.sh <scratch dir>}
 cd "$dir"
