@@ -73,7 +73,7 @@ signed out when the job is done.
 - A deploy of browser.bythewood.me restarts Brave and closes every tab.
 - Brave resolves through dns.bythewood.me as the `browser` device, so a name on the
   blocklists fails to load, and every lookup is in that log.
-- WebGL is software rendered and Brave reports the renderer as "Brave", and the timezone
-  is Eastern. The strictest bot checks still notice a Linux box with 2 cores.
+- WebGL is off in the container, which the strictest bot checks may notice. The timezone
+  is Eastern.
 - Don't attach Playwright or anything else that speaks DevTools. Playwright redirects
   Brave's downloads and forces the light colour scheme while it's attached.
