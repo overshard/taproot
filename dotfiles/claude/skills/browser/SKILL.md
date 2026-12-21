@@ -30,8 +30,14 @@ browser handoff "hCaptcha on the Acxiom opt out form"
 
 ## How to work
 
-- Open a tab of your own for a job and close it when you're done. Without `$BROWSER_TAB`
-  or `-t <id>` a command acts on the first tab, which may be the one Isaac is looking at.
+- Open one tab of your own for a job and do the whole job in it, going from page to page
+  with `browser goto` and not a new tab each time. Without `$BROWSER_TAB` or `-t <id>` a
+  command acts on the first tab, which may be the one Isaac is looking at.
+- Clean up as you go, since Isaac sees this window. Close your tab the moment the job is
+  done, sign out of anything you signed in to for it, and run `browser tabs` before you
+  finish to check nothing of yours is left. The only tab to leave open is one he needs to
+  see, like a captcha or a login, and say in chat that it's there and why.
+- Leave tabs you didn't open alone, they're his.
 - Read with `browser text` first, since it's the cheapest. Use `browser elements` when you
   need something to click, and a screenshot only when the layout itself matters. Open the
   PNG with the Read tool.
@@ -41,8 +47,8 @@ browser handoff "hCaptcha on the Acxiom opt out form"
   at this container's address on the browser network and not at localhost. Get the address
   with `sudo docker inspect claude --format '{{(index .NetworkSettings.Networks "orchard-browser").IPAddress}}'`
   and open `http://<address>:8000/`. A name won't do, since Brave resolves through dns.bythewood.me.
-- Close tabs when a job ends. One heavy page is about 600MB and three pass 1GB, on a box
-  with 4GB.
+- One heavy page is about 600MB and three pass 1GB, on a box with 4GB, which is one more
+  reason to keep to one tab.
 
 ## Captchas and logins
 
@@ -67,6 +73,7 @@ signed out when the job is done.
 - A deploy of browser.bythewood.me restarts Brave and closes every tab.
 - Brave resolves through dns.bythewood.me as the `browser` device, so a name on the
   blocklists fails to load, and every lookup is in that log.
-- WebGL is off in the container, which the strictest bot checks may notice.
+- WebGL is software rendered and Brave reports the renderer as "Brave", and the timezone
+  is Eastern. The strictest bot checks still notice a Linux box with 2 cores.
 - Don't attach Playwright or anything else that speaks DevTools. Playwright redirects
   Brave's downloads and forces the light colour scheme while it's attached.
