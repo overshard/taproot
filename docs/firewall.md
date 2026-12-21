@@ -34,3 +34,24 @@ To undo it, delete the block from `/etc/ufw/after.rules`, then
 `sudo iptables -F DOCKER-USER && sudo ufw reload`.
 
 To publish another port later, add a line like the 853 one above the `DROP`.
+
+## Keeping the browser off private addresses
+
+Docker forwards a bridge to anything the host can route to, the WireGuard peers
+on 10.77.0.0/24 included. orchard's browser.bythewood.me runs a Brave that loads
+whatever page it's pointed at, so its bridge, `br-browser`, gets five more lines
+in the same block, under the `-i ens3 -j DROP` line:
+
+```
+-A DOCKER-USER -i br-browser ! -o br-browser -d 10.0.0.0/8 -j DROP
+-A DOCKER-USER -i br-browser ! -o br-browser -d 172.16.0.0/12 -j DROP
+-A DOCKER-USER -i br-browser ! -o br-browser -d 192.168.0.0/16 -j DROP
+-A DOCKER-USER -i br-browser ! -o br-browser -d 100.64.0.0/10 -j DROP
+-A DOCKER-USER -i br-browser ! -o br-browser -d 169.254.0.0/16 -j DROP
+```
+
+Then `sudo ufw reload`. They only match traffic leaving that bridge, so Brave
+still reaches the internet, its own page and the claude container beside it.
+To check, `sudo docker exec orchard-browser-vnc socat -u /dev/null TCP:10.77.0.1:22,connect-timeout=2`
+should time out and https://browser.bythewood.me should still load pages. To
+undo it, delete the five lines and reload.
