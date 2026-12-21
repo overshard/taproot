@@ -53,7 +53,8 @@ browser handoff "hCaptcha on the Acxiom opt out form"
 ## Captchas and logins
 
 Don't try to solve a captcha and don't type a password. Run `browser handoff "<what's
-needed and where>"`, which pushes Isaac a link, then stop and tell him in chat. He does that
+needed and where>"`, which brings your tab to the front and pushes Isaac a notification that
+opens the viewer when he taps it, then stop and tell him in chat. He does that
 step in the same window from his phone and says when it's done. Leave the tab open and on
 the page that needs him.
 

@@ -18,7 +18,7 @@
 //   browser scroll [pixels]          scroll down, or up with a negative number
 //   browser eval <javascript>        run an expression in the page
 //   browser shot [file] [WxH]        screenshot, at another size if one is given
-//   browser handoff <message>        push Isaac a link to take over
+//   browser handoff <message>        show the tab and push Isaac a link to it
 //
 // Commands act on the tab named by -t <id> or $BROWSER_TAB, or the first tab.
 //
@@ -257,7 +257,8 @@ const run = {
 
 	async handoff(...words) {
 		const message = words.join(" ") || "The browser needs you.";
-		const p = Bun.spawnSync(["ntfy-alert", "Browser needs you", `${message}\n${SITE}`, "high", "computer"]);
+		await http("/json/activate/" + (await pick()).id);
+		const p = Bun.spawnSync(["ntfy-alert", "Browser needs you", message, "high", "computer", SITE]);
 		if (p.exitCode !== 0) die(`ntfy-alert failed: ${p.stderr.toString().trim()}`);
 		console.log(`pushed. Isaac takes over at ${SITE}`);
 	},
