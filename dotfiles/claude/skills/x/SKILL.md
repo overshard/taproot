@@ -1,6 +1,6 @@
 ---
 name: x
-description: Read X (Twitter) through the signed in account in the browser at browser.bythewood.me. Invoke for what's trending, the news on X, what people are saying about something, a post or its replies, someone's profile or the home feed, and whenever a web search points at an x.com or twitter.com link. X shows next to nothing signed out, so curl, web fetch and web search don't work for it.
+description: Read X (Twitter) through the signed in account in the browser at browser.bythewood.me. Invoke for what's trending on X, the news on X, what people are saying about something, a post or its replies, someone's profile or the home feed, and whenever a web search points at an x.com or twitter.com link. X shows next to nothing signed out, so curl, web fetch and web search don't work for it.
 ---
 
 # X
