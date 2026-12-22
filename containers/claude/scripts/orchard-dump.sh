@@ -10,7 +10,8 @@
 # anyway and is big enough to matter against B2's free 10GB. dns' certificate
 # and ACME key are reissued on their own, and its query log is cut from the
 # copy, since a lookup log with client addresses shouldn't sit in B2 for six
-# months.
+# months. browser's volume is a live Brave profile, mostly cache, with cookies
+# that shouldn't be in B2 either, and it can be signed in again.
 #
 # SQLite files go through sqlite3 .backup, since a plain copy of a live
 # database and its WAL can catch it half written. Each one is read as its
@@ -20,7 +21,7 @@
 
 set -eu
 
-SKIP="orchard-logging-data orchard-dns-tls orchard-dns-acme"
+SKIP="orchard-logging-data orchard-browser-data orchard-dns-tls orchard-dns-acme"
 OUT_VOLUME=claude-orchard-backup
 IMAGE=overshard/claude:latest
 

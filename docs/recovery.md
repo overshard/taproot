@@ -10,8 +10,9 @@ GitHub has `orchard` and `taproot`, and the restic repository on B2 has `~/code`
 and `~/orchard-backup`, which is a copy of orchard's volumes from the night
 before. That's everything that matters.
 
-Logging's volume and llm's model weights aren't in it, so logging history starts
-fresh. The tunnel credentials come back from Cloudflare and the bare repos on
+Logging's volume, the browser's profile and llm's model weights aren't in it, so
+logging history starts fresh and the browser has to be signed in to its sites
+again. The tunnel credentials come back from Cloudflare and the bare repos on
 `repos.bythewood.me` mirror back from GitHub.
 
 ## What you need first
