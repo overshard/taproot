@@ -69,8 +69,8 @@ signed out when the job is done.
   be more careful here than anywhere, since this browser carries logins.
 - The VPS is an OVH address. A real browser fixes captchas and logins but a site that
   refuses the address outright still refuses it.
-- `browser` can't find the container when this one isn't on its network, which a recreate
-  undoes. `sudo docker network connect orchard-browser claude` puts it back.
+- `browser` can't find the container when this one isn't on its network, which compose
+  joins at start. `sudo docker network connect orchard-browser claude` puts it back.
 - A deploy of browser.bythewood.me restarts Brave and closes every tab.
 - Brave resolves through dns.bythewood.me as the `browser` device, so a name on the
   blocklists fails to load, and every lookup is in that log.
