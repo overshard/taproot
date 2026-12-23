@@ -30,6 +30,8 @@ how it works today, `decisions/` ADRs with a Status line, `topics/` reference ar
    ```markdown
    ## 14:30 short title
 
+   Session: `first 8 of $CLAUDE_CODE_SESSION_ID`
+
    **Did**
    - one fact per line, a commit hash where there is one
    **Decided**
