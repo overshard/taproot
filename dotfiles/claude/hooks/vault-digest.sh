@@ -20,7 +20,7 @@ open=$(awk '
         s = $0
         i = index(s, ": ")
         if (i > 0 && i < 90) s = substr(s, 1, i - 1)
-        else if (length(s) > 80) s = substr(s, 1, 80) "..."
+        if (length(s) > 60) s = substr(s, 1, 60) "..."
         print s
     }' "$VAULT/open.md" 2>/dev/null)
 
