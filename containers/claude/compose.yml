@@ -25,6 +25,13 @@ services:
     pids_limit: 2048
     restart: unless-stopped
     working_dir: /home/dev/code
+    networks:
+      # The way out, since the firewall keeps the browser's bridge off every
+      # private address.
+      default:
+        gw_priority: 1
+      # orchard's Brave, which the browser script drives over DevTools.
+      browser:
     volumes:
       - claude-code:/home/dev/code
       - claude-home:/home/dev/.claude
@@ -34,6 +41,12 @@ services:
       # The host's /run and not the socket itself, since a mounted file keeps
       # the old inode when dockerd restarts and docker goes dead in here.
       - /run:/run/host
+
+networks:
+  # orchard's browser site makes this one, or docs/recovery.md on a new box.
+  browser:
+    name: orchard-browser
+    external: true
 
 volumes:
   claude-code:

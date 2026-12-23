@@ -138,11 +138,17 @@ On the host, as root:
 
 ```sh
 git clone https://github.com/overshard/taproot && cd taproot
+docker network create -o com.docker.network.bridge.name=br-browser \
+    --label com.docker.compose.project=orchard-browser \
+    --label com.docker.compose.network=browser orchard-browser
 docker compose -f containers/claude/compose.yml up -d --build
 docker exec -it claude restic-setup
 docker exec -it claude restic-restore
 docker exec -it claude claude    # then /login
 ```
+
+The network belongs to orchard's browser site, which isn't there yet, and the
+labels are what let its compose file take it over in step 3.
 
 `restic-setup` asks for the B2 key, the restic password and the host, which is
 `vps`. Check the snapshot date `restic-restore` shows you is the one you expect.
