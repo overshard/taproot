@@ -16,10 +16,10 @@ services:
     init: true
     # A cap so a runaway build, test or Chromium kills a job in here and not the
     # whole VPS, which runs every site as well.
-    mem_limit: 2g
+    mem_limit: 3g
     # A gig of zram swap on top, since the Anthropic SDK in llm won't compile
-    # in 2g alone, and zram swap mostly costs CPU and not RAM.
-    memswap_limit: 3g
+    # in RAM alone, and zram swap mostly costs CPU and not RAM.
+    memswap_limit: 4g
     # Half a core is always left for the sites during a build.
     cpus: 1.5
     pids_limit: 2048
