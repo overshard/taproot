@@ -113,6 +113,8 @@ const SECRET_PATTERNS: [string, RegExp][] = [
   ["jwt", /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/],
   ["private key", /-----BEGIN (?:RSA |EC |OPENSSH |PGP |DSA )?PRIVATE KEY-----/],
   ["generic api key", /\bapi[_-]?key\s*[=:]\s*["']?[A-Za-z0-9+/_=-]{8,}/i],
+  // A sentence like "the password is stored in pass" is fine, a value isn't.
+  ["password", /\b(?:password|passwd|passphrase|passcode)\b["']?\s*(?:[:=]|\bis\b:?)\s*["']?(?!(?:in|on|at|stored|kept|saved|managed|not|the|a|an|my|your|set|generated|required|needed|wrong|unknown|always|never|only|too|no|still|handled|used|for|from|under)\b)[^\s"']{4,}/i],
 ];
 
 export function scanSecrets(text: string): string | null {

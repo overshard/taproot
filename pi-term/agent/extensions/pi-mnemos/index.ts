@@ -613,7 +613,7 @@ export default function (pi: ExtensionAPI) {
               .map((h) => ({ text: h.text, file: h.file, id: h.trailer?.id ?? "" }));
           }
           if (candidates && candidates.length > 0) {
-            supersedeNote =
+            supersedeNote +=
               "\nPossible supersede targets (curate or /mnemos-forget <id>):\n" +
               candidates
                 .map((c) => `- [${c.file.split("/").pop()}${c.id ? ` id=${c.id}` : ""}] ${c.text.slice(0, 120)}`)

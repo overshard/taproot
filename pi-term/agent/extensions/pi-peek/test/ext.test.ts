@@ -4,7 +4,7 @@
 import { test, expect, beforeAll } from "bun:test";
 import { spawn } from "bun";
 import { join } from "node:path";
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, mkdirSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 const EXT = join(import.meta.dir, "..", "index.ts");
@@ -217,4 +217,26 @@ for (let i = 0; i < 40; i++) {
   expect(keys.filter((k) => k.includes("/A")).length).toBe(40);
   expect(keys.filter((k) => k.includes("/B")).length).toBe(40);
   for (const w of workers) rmSync(w, { force: true });
+});
+test("an old state.json never gets an unrelated program killed", async () => {
+  const other = spawn({ cmd: ["sleep", "300"], stdout: "ignore", stderr: "ignore" });
+  writeFileSync(STATE, JSON.stringify({ port: 1, token: "x", pid: other.pid, dir: dirA }));
+  const ext = await freshExt();
+  await ext["session_start"][0]({}, {});
+  await Bun.sleep(300);
+  expect(other.exitCode).toBeNull();
+  expect(other.signalCode).toBeNull();
+  expect(existsSync(STATE)).toBe(false);
+  other.kill();
+});
+
+test("a registry lock left by a crash doesn't hold up edits", async () => {
+  const lock = `${REGISTRY}.lock`;
+  mkdirSync(lock, { recursive: true });
+  utimesSync(lock, 1, 1);
+  const ext = await freshExt();
+  const t0 = Date.now();
+  await ext["tool_call"][0]({ toolName: "edit", input: { path: "q" } }, { cwd: dirA });
+  expect(Date.now() - t0).toBeLessThan(1000);
+  expect(existsSync(lock)).toBe(false);
 });

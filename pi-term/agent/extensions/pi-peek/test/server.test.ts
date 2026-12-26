@@ -5,6 +5,7 @@ import { spawn } from "bun";
 import { join } from "node:path";
 import { mkdtempSync, writeFileSync, mkdirSync, utimesSync, rmSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
+import * as XLSX from "xlsx";
 
 const PEEK_HOME = join(import.meta.dir, "..");
 const SERVER = join(PEEK_HOME, "server.ts");
@@ -153,7 +154,7 @@ test("bug12: malformed percent-encoding in path is a clean 4xx", async () => {
 });
 
 // ---- bug 13: /embed on the app origin: same-origin JS reads the token from location.search ----
-test("bug13: embed assets served from a separate tokenless origin", async () => {
+test("bug13: embed assets served from a separate origin without the app token", async () => {
   writeFileSync(join(root, "e.svg"), '<svg xmlns="http://www.w3.org/2000/svg"><script>document.documentElement.textContent=location.search</script></svg>');
   writeFileSync(join(root, "e.html"), "<html><body><script>parent.document.title=location.search</script></body></html>");
   const html = await (await fetch(base("/view/e.html"))).text();
@@ -164,8 +165,13 @@ test("bug13: embed assets served from a separate tokenless origin", async () => 
   expect(src.port).not.toBe(String(srv.port)); // currently identical
   // token must not leak into the embed origin's URLs
   expect(src.search).toBe(""); // currently ?t=<token>
-  // tokenless fetch on the embed origin works (that's the point: scripts get files, not the token)
+  // the embed URL works without the app token, since it has one of its own
   expect((await fetch(src.href)).status).toBe(200);
+  expect((await fetch(src.href)).headers.get("content-security-policy")).toBe("sandbox allow-scripts");
+  // guessing the path isn't enough, and hidden files aren't there even with the token
+  writeFileSync(join(root, ".secret"), "s");
+  expect((await fetch(`${src.origin}/embed/e.html`)).status).toBe(404);
+  expect((await fetch(src.href.replace("e.html", ".secret"))).status).toBe(404);
   // the old same-origin embed route must be gone
   expect((await fetch(base("/embed/e.html"))).status).toBe(404);
 });
@@ -245,4 +251,21 @@ test("bug16: session view survives non-string custom_message content", async () 
   expect(html).toContain("fine");
   expect(html).toContain("nested"); // object content rendered as JSON, not a crash
   rmSync(sd, { recursive: true, force: true });
+});
+
+test("spreadsheet links can't run code on the app's origin", async () => {
+  const ws = XLSX.utils.aoa_to_sheet([["click"]]);
+  ws.A1.l = { Target: "javascript:alert(1)" };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "s");
+  writeFileSync(join(root, "links.xlsx"), XLSX.write(wb, { type: "buffer", bookType: "xlsx" }));
+  const r = await fetch(base("/view/links.xlsx"));
+  const html = await r.text();
+  expect(html).toContain("click");
+  expect(html).not.toContain("javascript:");
+  // the policy covers what isn't cleaned, like links in Word files
+  const nonce = /script-src 'nonce-([^']+)'/.exec(r.headers.get("content-security-policy") ?? "")?.[1];
+  expect(nonce).toBeTruthy();
+  expect(r.headers.get("content-security-policy")).not.toContain("script-src 'unsafe-inline'");
+  expect(html).toContain(`<script nonce="${nonce}">`); // live refresh still runs
 });

@@ -17,6 +17,9 @@ const portArg = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 0;
 const STATE_FILE = join(import.meta.dir, "state.json");
 
 const TOKEN = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+// Only in embed URLs, so a page there never learns the app's token.
+const EMBED_TOKEN = crypto.randomUUID();
+const NONCE = crypto.randomUUID();
 const TEXT_CAP = 10 * 1024 * 1024; // bug 5: cap text views at 10 MB
 const SCAN_CAP = 5000; // artifact index scan bound
 const ARTIFACT_WINDOW_H = 24;
@@ -292,6 +295,8 @@ async function fileResponse(rel: string, disposition: "inline" | "attachment"): 
 
 // ---- xlsx / docx (phase 2) ----
 const OFFICE_CAP = 64 * 1024 * 1024; // don't OOM the one Bun process on giant workbooks
+// Neither library cleans links, so only web, mail and in-page ones are kept.
+const safeLinks = (html: string) => html.replace(/ href="(?!https?:|mailto:|#)[^"]*"/gi, "");
 async function sheetHtml(rel: string): Promise<string> {
   const p = resolveSafe(rel)!;
   const sz = (await Bun.file(p).stat()).size;
@@ -301,7 +306,7 @@ async function sheetHtml(rel: string): Promise<string> {
   for (const name of wb.SheetNames) {
     html += `<h2>${esc(name)}</h2>` + XLSX.utils.sheet_to_html(wb.Sheets[name], { editable: false });
   }
-  return html;
+  return safeLinks(html);
 }
 
 async function docxHtml(rel: string): Promise<string> {
@@ -309,7 +314,7 @@ async function docxHtml(rel: string): Promise<string> {
   const sz = (await Bun.file(p).stat()).size;
   if (sz > OFFICE_CAP) throw new Error(`file too large (${humanSize(sz)})`);
   const res = await mammoth.convertToHtml({ path: p });
-  return res.value + (res.messages.length ? `<div class="crumb">${res.messages.map((m) => esc(m.message)).join("<br>")}</div>` : "");
+  return safeLinks(res.value) + (res.messages.length ? `<div class="crumb">${res.messages.map((m) => esc(m.message)).join("<br>")}</div>` : "");
 }
 
 // ---- view page ----
@@ -321,7 +326,7 @@ async function viewPage(rel: string, raw: boolean): Promise<Response> {
   let st;
   try { st = await f.stat(); } catch { return notFound(); }
   if (st.isDirectory()) return browsePage(rel);
-  const src = `http://127.0.0.1:${embedServer.port}/embed/${enc(rel)}`;
+  const src = `http://127.0.0.1:${embedServer.port}/embed/${EMBED_TOKEN}/${enc(rel)}`;
   const k = kind(rel);
   let body: string;
   let extraHead = "";
@@ -495,7 +500,7 @@ function sseResponse(): Response {
   });
 }
 
-const AUTO_REFRESH = `<script>
+const AUTO_REFRESH = `<script nonce="${NONCE}">
 try {
   const es = new EventSource("/events" + (location.search || "?t="));
   es.addEventListener("change", () => location.reload());
@@ -570,27 +575,37 @@ function sessionViewPage(rel: string): Response {
 }
 
 // ---- server ----
+// Only our own script runs on the app's origin, whatever a spreadsheet, document
+// or markdown file puts in the page. That covers javascript: links too.
+function lockDown(res: Response): Response {
+  const embed = `http://127.0.0.1:${embedServer.port}`;
+  res.headers.set("content-security-policy", `default-src 'none'; script-src 'nonce-${NONCE}'; style-src 'unsafe-inline'; connect-src 'self'; img-src * data:; media-src ${embed}; frame-src ${embed}; object-src ${embed}; base-uri 'none'; form-action 'none'`);
+  res.headers.set("x-content-type-options", "nosniff");
+  res.headers.set("referrer-policy", "no-referrer");
+  return res;
+}
 const server = Bun.serve({
   port: portArg,
   hostname: "127.0.0.1",
-  async fetch(req) {
-    const url = new URL(req.url);
-    if (url.searchParams.get("t") !== TOKEN) return forbidden();
-    const parts = decodePath(url.pathname);
-    if (!parts) return new Response("bad encoding", { status: 400 }); // bug 12
-    const route = parts.shift() ?? "";
-    const rel = parts.join("/");
-
-    if (route === "events") return sseResponse();
-    if (route === "sessions") return parts.length ? sessionViewPage(parts.join("/")) : sessionsPage();
-    if (route === "file") return fileResponse(rel, "attachment");
-    if (route === "zip") return zipDir(url.searchParams.get("dir") ?? rel);
-    if (route === "browse") return browsePage(rel) ?? notFound();
-    if (route === "view") return viewPage(rel, url.searchParams.get("raw") === "1");
-    if (route === "") return indexPage();
-    return notFound();
-  },
+  fetch: async (req) => lockDown(await handle(req)),
 });
+async function handle(req: Request): Promise<Response> {
+  const url = new URL(req.url);
+  if (url.searchParams.get("t") !== TOKEN) return forbidden();
+  const parts = decodePath(url.pathname);
+  if (!parts) return new Response("bad encoding", { status: 400 }); // bug 12
+  const route = parts.shift() ?? "";
+  const rel = parts.join("/");
+
+  if (route === "events") return sseResponse();
+  if (route === "sessions") return parts.length ? sessionViewPage(parts.join("/")) : sessionsPage();
+  if (route === "file") return fileResponse(rel, "attachment");
+  if (route === "zip") return zipDir(url.searchParams.get("dir") ?? rel);
+  if (route === "browse") return browsePage(rel) ?? notFound();
+  if (route === "view") return viewPage(rel, url.searchParams.get("raw") === "1");
+  if (route === "") return indexPage();
+  return notFound();
+}
 
 // bug 13: embeds (html/svg/js assets) live on a SEPARATE origin+port with no token.
 // The app origin (localhost:<port>) carries the token in every URL; a same-origin
@@ -604,10 +619,16 @@ const embedServer = Bun.serve({
     const url = new URL(req.url);
     const parts = decodePath(url.pathname);
     if (!parts) return new Response("bad encoding", { status: 400 });
-    if (parts[0] !== "embed") return notFound();
-    const rel = parts.slice(1).join("/");
-    if (!rel) return notFound();
-    return fileResponse(rel, "inline");
+    if (parts[0] !== "embed" || parts[1] !== EMBED_TOKEN) return notFound();
+    const path = parts.slice(2);
+    if (!path.length || path.some((p) => p.startsWith(".") && p !== ".peek-staging")) return notFound();
+    const res = await fileResponse(path.join("/"), "inline");
+    res.headers.set("x-content-type-options", "nosniff");
+    res.headers.set("referrer-policy", "no-referrer");
+    // Opened on its own instead of in our iframe, a page still can't read the other files.
+    // PDFs are left out since the browser's viewer doesn't work in a sandbox.
+    if (/html|svg/.test(res.headers.get("content-type") ?? "")) res.headers.set("content-security-policy", "sandbox allow-scripts");
+    return res;
   },
 });
 

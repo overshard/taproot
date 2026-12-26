@@ -36,6 +36,12 @@ function pidAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
+// A pid from an old state.json can belong to another program after a crash or a
+// reboot, so only signal one that's running our server.
+function isServer(pid: number): boolean {
+  try { return readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").includes(SERVER); } catch { return false; }
+}
+
 async function urlReachable(s: State): Promise<boolean> {
   try {
     const r = await fetch(`http://127.0.0.1:${s.port}/?t=${encodeURIComponent(s.token)}`, { signal: AbortSignal.timeout(1500) });
@@ -49,7 +55,7 @@ async function ensureServer(dir: string, opts: { reroot?: boolean } = {}): Promi
   // re-rooting (which used to change port+token and kill every URL already issued)
   if (s && pidAlive(s.pid) && (await urlReachable(s))) {
     if (!opts.reroot || resolve(s.dir) === resolve(dir)) return { state: s, spawned: false };
-    try { process.kill(s.pid, "SIGTERM"); } catch {}
+    if (isServer(s.pid)) { try { process.kill(s.pid, "SIGTERM"); } catch {} }
   }
   if (!spawning) {
     spawning = (async () => {
@@ -190,7 +196,7 @@ export default function (pi: ExtensionAPI) {
     const s = readState();
     if (!s) return;
     if (pidAlive(s.pid) && (await urlReachable(s))) return;
-    try { process.kill(s.pid, "SIGTERM"); } catch {}
+    if (isServer(s.pid)) { try { process.kill(s.pid, "SIGTERM"); } catch {} }
     try { unlinkSync(STATE_FILE); } catch {}
   });
 
@@ -202,7 +208,11 @@ export default function (pi: ExtensionAPI) {
   const withRegistry = <T>(fn: (reg: Record<string, { edits: number; firstSeen: number; lastSeen: number }>) => T): T => {
     let locked = false;
     for (let i = 0; i < 100 && !locked; i++) {
-      try { mkdirSync(REG_LOCK); locked = true; } catch { sleepSync(25); }
+      try { mkdirSync(REG_LOCK); locked = true; } catch {
+        // Held for milliseconds, so an old one was left by a crash.
+        try { if (Date.now() - statSync(REG_LOCK).mtimeMs > 5000) { rmdirSync(REG_LOCK); continue; } } catch {}
+        sleepSync(25);
+      }
     }
     try {
       let reg: Record<string, { edits: number; firstSeen: number; lastSeen: number }> = {};

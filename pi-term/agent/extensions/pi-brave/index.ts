@@ -92,6 +92,7 @@ async function ensurePage(): Promise<Page> {
 		context = await chromium.launchPersistentContext(PROFILE_DIR, {
 			executablePath: findBrave(),
 			headless: true,
+			chromiumSandbox: true, // Playwright turns Brave's own sandbox off by default
 			args: [
 				`--user-agent=${braveUserAgent(findBrave())}`,
 				"--disable-blink-features=AutomationControlled",

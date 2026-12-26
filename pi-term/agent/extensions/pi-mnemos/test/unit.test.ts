@@ -36,6 +36,10 @@ describe("store", () => {
     expect(store.scanSecrets("-----BEGIN OPENSSH PRIVATE KEY-----")).toBe("private key");
     expect(store.scanSecrets("api_key = abc12345xyz")).toBe("generic api key");
     expect(store.scanSecrets("user prefers dark mode")).toBeNull();
+    expect(store.scanSecrets("remember my password is hunter2-Correct")).toBe("password");
+    expect(store.scanSecrets("Password: correcthorse")).toBe("password");
+    expect(store.scanSecrets("the password is stored in pass")).toBeNull();
+    expect(store.scanSecrets("always use a password manager")).toBeNull();
   });
 
   test("writeEntry saves daily, dedups exact hash, blocks secrets", async () => {
@@ -324,6 +328,26 @@ describe("snapshot tiers", () => {
     await store.writeEntry({ text: "Another profile fact for hash gate", kind: "preference", target: "memory", by: "user", sessionId: "snap" });
     const s3 = await snap.buildSnapshot();
     expect(s3.hash).not.toBe(s.hash);
+  });
+});
+
+describe("snapshot sections", () => {
+  const save = (text: string, kind: string) => store.writeEntry({ text, kind, target: "memory", by: "agent", sessionId: "sect" });
+
+  test("every curated section is injected, without trailers", async () => {
+    await save("Section probe convention", "convention");
+    await save("Section probe decision", "decision");
+    await save("Section probe lesson", "lesson");
+    const { content } = await snapshot.buildSnapshot();
+    for (const kind of ["convention", "decision", "lesson"]) expect(content).toContain(`Section probe ${kind}`);
+    expect(content).not.toContain("<!-- mem");
+  });
+
+  test("the newest entries win when a section is over budget", async () => {
+    for (let i = 1; i <= 80; i++) await save(`Budget probe ${i} about how the user likes things done around here`, "lesson");
+    const { content } = await snapshot.buildSnapshot();
+    expect(content).toContain("Budget probe 80 ");
+    expect(content).not.toContain("Budget probe 1 ");
   });
 });
 

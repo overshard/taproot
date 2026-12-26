@@ -1,6 +1,6 @@
 // pi-mnemos snapshot: tiered, hash-gated injection content.
-// Tiers (~5K total): MEMORY.md Profile head (~2K, head-preserving),
-// Open Loops (~0.6K, capped), daily tail (~2K, today-or-yesterday only).
+// Every MEMORY.md section goes in, each with its own budget, then the daily tail
+// (today or yesterday only). The newest entries win when a section is over budget.
 import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import {
@@ -12,24 +12,20 @@ import {
   todayStr,
 } from "./store.ts";
 
-const PROFILE_BUDGET = 2000;
+const PROFILE_BUDGET = 3000;
+const CURATED_BUDGETS = { Conventions: 3000, Decisions: 2000, Lessons: 2000 };
 const LOOPS_BUDGET = 600;
 const DAILY_BUDGET = 2000;
 
 export const SNAPSHOT_CUSTOM_TYPE = "mnemos-snapshot";
 
-function headSlice(text: string, budget: number): string {
-  if (text.length <= budget) return text;
-  const cut = text.lastIndexOf("\n", budget);
-  const body = (cut > budget * 0.5 ? text.slice(0, cut) : text.slice(0, budget)).trimEnd();
-  return `${body}\n[...truncated]`;
-}
-
-/** Superseded (struck-through) lines are dead; keep them out of injection. */
+/** Superseded (struck-through) lines are dead; keep them out of injection.
+ *  Trailers go too, since they'd eat half the budget. memory_search has the ids. */
 function liveLines(sectionText: string): string {
   return sectionText
     .split("\n")
     .filter((l) => !STRUCK_RE.test(l.trim()))
+    .map((l) => l.replace(/\s*<!-- mem [^>]*-->/, ""))
     .join("\n")
     .trim();
 }
@@ -53,9 +49,9 @@ export async function buildSnapshot(): Promise<Snapshot> {
   await ensureStore();
   const memory = await readFile(MEMORY_MD, "utf8").catch(() => "");
 
-  const profile = headSlice(liveLines(extractSection(memory, "Profile")), PROFILE_BUDGET);
+  const profile = tailSlice(liveLines(extractSection(memory, "Profile")), PROFILE_BUDGET);
   const loopsRaw = liveLines(extractSection(memory, "Open Loops"));
-  const loops = headSlice(loopsRaw, LOOPS_BUDGET);
+  const loops = tailSlice(loopsRaw, LOOPS_BUDGET);
 
   // Daily expiry: only today's or yesterday's file is eligible.
   let daily = "";
@@ -64,7 +60,7 @@ export async function buildSnapshot(): Promise<Snapshot> {
   for (const day of [today, yesterday]) {
     try {
       const content = await readFile(`${DAILY_DIR}/${day}.md`, "utf8");
-      const trimmed = content.trim();
+      const trimmed = liveLines(content);
       if (trimmed) {
         daily = `${day}:\n${tailSlice(trimmed, DAILY_BUDGET)}`;
         break;
@@ -83,6 +79,10 @@ export async function buildSnapshot(): Promise<Snapshot> {
     "## Profile",
     profile || "(empty — no durable profile facts saved yet)",
   ];
+  for (const [section, budget] of Object.entries(CURATED_BUDGETS)) {
+    const text = tailSlice(liveLines(extractSection(memory, section)), budget);
+    if (text) parts.push("", `## ${section}`, text);
+  }
   if (loops) parts.push("", "## Open Loops", loops);
   if (daily) parts.push("", "## Recent activity (daily log tail)", daily);
   parts.push(`</${SNAPSHOT_CUSTOM_TYPE}>`);
