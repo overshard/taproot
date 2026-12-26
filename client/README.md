@@ -1,8 +1,9 @@
-# Thin client
+# claude-term
 
-This device is a thin client for my VPS. The work happens there, through Claude
-remote control in the app or on claude.ai, and this is for when something needs
-fixing by hand.
+This device has a claude-term, a small Debian for running Claude and reaching my
+VPS. Most work happens on the VPS, through Claude remote control in the app or
+on claude.ai, and this is for when something needs fixing by hand or I'd rather
+use a terminal.
 
 ## Commands
 
@@ -23,21 +24,36 @@ git -C ~/taproot pull --ff-only
 ```
 
 That's the whole upkeep, and it's safe to run any time since it only changes
-what's wrong. It looks after the packages in `client/packages`, WireGuard, the
-`vps` ssh host, the scripts and docs linked into home, Claude's settings,
-journald and swap. Everything else on the system isn't its business.
+what's wrong. Each step in `setup.sh` is what should be true, the command that
+tests it and the command that fixes it. It looks after a few packages,
+WireGuard, the `vps` ssh host, the dotfiles, scripts and docs linked into home,
+Claude's settings, journald and zram swap. Everything else on the system isn't
+its business.
 
 Claude runs `setup.sh --check` when a session starts here, so drift shows up
 in the session.
 
 ## After a wipe or restore
 
-An Android update can wipe the phone's terminal, and its restore only brings
-back home. Everything the device needs is in home, so after a restore:
+The only things here that can't be downloaded again are this device's two keys,
+and they're in Bitwarden in one secure note per device:
+
+- `Secure Note -- Claude Term Phone`
+- `Secure Note -- Claude Term Desktop`
+- `Secure Note -- Claude Term Laptop`
+
+On a fresh install, clone taproot and run `setup.sh` in a terminal. It asks for
+the note, so paste the whole thing, and then run `vault-pull`.
 
 ```sh
+sudo apt-get install -y git
+git clone https://github.com/overshard/taproot ~/taproot
 ~/taproot/client/setup.sh
 ```
+
+An Android update can wipe the phone's terminal, and its restore only brings
+back home. The keys are in home, so then `setup.sh` is all it needs and it
+won't ask.
 
 ## A new device
 
@@ -49,16 +65,17 @@ git clone https://github.com/overshard/taproot ~/taproot
 ~/taproot/client/setup.sh <this device's wg address> <vps endpoint ip> <vps wg public key>
 ```
 
-It prints this device's WireGuard and ssh keys at the end, and they go on the
-VPS. Then `vault-pull` and it's done.
+It prints the public keys and the preshared key that go on the VPS, and it shows
+the note to save in Bitwarden and what to name it. Then `vault-pull` and it's
+done.
 
 ## How it's laid out
 
 - `~/.config/wireguard/wg0.conf` is this device's WireGuard config, with its
   private key, and `/etc/wireguard/wg0.conf` is a copy of it. Edit the one in
   home. The VPS is 10.77.0.1 over the tunnel.
-- `~/.ssh/id_ed25519` is this device's ssh key. Both keys are also in
-  Bitwarden.
+- `~/.ssh/id_ed25519` is this device's ssh key. `setup.sh` asks to
+  save both keys in Bitwarden, and asks again if either changes.
 - `~/memory` is a read-only copy of the vault. Only the VPS writes to it.
 - `vault-push` runs when a Claude session here compacts or ends, and sends its
   transcript to the VPS to be journaled.

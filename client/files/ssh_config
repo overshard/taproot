@@ -1,0 +1,8 @@
+Host vps
+  HostName 10.77.0.1
+  User debian
+  IdentityFile ~/.ssh/id_ed25519
+  ServerAliveInterval 60
+  # Trusts the VPS's host key the first time, which is safe through the tunnel,
+  # and refuses if it ever changes.
+  StrictHostKeyChecking accept-new

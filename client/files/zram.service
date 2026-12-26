@@ -1,0 +1,18 @@
+# Swap that lives compressed in RAM and never touches the disk, sized at half of
+# the RAM. It does nothing if there's zram swap already, like on the phone,
+# whose image comes with its own. In a unit file $$ is how you write $.
+[Unit]
+Description=Compressed swap in RAM
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'grep -q "^/dev/zram" /proc/swaps && exit 0; \
+    modprobe zram; \
+    half=$$(awk "/^MemTotal/ { print int(\\$$2 / 2) }" /proc/meminfo) && \
+    dev=$$(zramctl --find --size $${half}KiB) && \
+    mkswap -q $$dev && \
+    swapon -p 100 $$dev'
+
+[Install]
+WantedBy=multi-user.target

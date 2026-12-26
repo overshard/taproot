@@ -22,7 +22,7 @@ Journals are append only, but sonnet has used Write on a whole day and wiped it,
 
 Before it commits, `vault-claude.sh` still checks the journals, and any that lost more than 5 lines are put back from git, a `guard restored` line goes in the log, and the run fails so the scribe files that part again next time. Untracked files that aren't `.md` get deleted, since it has left temp files like `2026-11-24.md.new` behind before.
 
-Thin clients get journaled too. `client/vault-push` is their PreCompact and SessionEnd hook, and it copies the session's transcript over ssh into `~/.claude/state/vault-inbox/` here and starts the scribe on it. The sweep reads that directory as well, so a push that the scribe missed still gets picked up that night.
+Each claude-term gets journaled too. `client/vault-push` is its PreCompact and SessionEnd hook, and it copies the session's transcript over ssh into `~/.claude/state/vault-inbox/` here and starts the scribe on it. The sweep reads that directory as well, so a push that the scribe missed still gets picked up that night.
 
 ## Transcripts
 
@@ -32,7 +32,7 @@ Secrets get replaced with `[redacted:NAME]` before anything is written, in three
 
 To backfill or catch up by hand, run it alone and niced, `nice -n 19 ionice -c3 dotfiles/claude/hooks/vault-transcript.py --all`, and add `--dry-run DIR` to render into DIR without committing. It skips files touched in the last 30 minutes and commits one day at a time.
 
-When a secret is rotated, add the old value to `~/.claude/state/vault-transcript/retired` as `NAME<tab>value` first, or it stops being redacted. If one ever lands in a committed transcript, rotate it rather than rewriting history, since every thin client would need a fresh clone after a rewrite.
+When a secret is rotated, add the old value to `~/.claude/state/vault-transcript/retired` as `NAME<tab>value` first, or it stops being redacted. If one ever lands in a committed transcript, rotate it rather than rewriting history, since every claude-term would need a fresh clone after a rewrite.
 
 To undo it, take the `vault-transcript.py` line out of `vault-scribe.sh`. Nothing else depends on it, and `git rm -r transcripts` in the vault removes the files but not the history.
 
@@ -44,7 +44,7 @@ Everything lives in `~/.claude/state/`, which is in the restic backed `.claude` 
 - `vault-scribe/runs.log` has one line per run with the exit code, turns and token counts.
 - `vault-scribe/lock` is the flock that keeps two runs from committing at once.
 - `vault-scribe/sweep-head` is the vault commit the last tidy ended on.
-- `vault-inbox/<session>.jsonl` is a thin client's transcript as of its last push. Nothing cleans these up and they're small, delete old ones by hand if they pile up.
+- `vault-inbox/<session>.jsonl` is a claude-term's transcript as of its last push. Nothing cleans these up and they're small, delete old ones by hand if they pile up.
 - `vault-capture/<session>` is the message count at the last Stop that started a scribe.
 - `vault-capture.log` has one line per scribe start with the hook event, so `grep SessionEnd` shows whether session ends are being caught.
 - `vault-transcript/marks/` holds the size each transcript was at its last commit, so an unchanged one is skipped. Delete a mark to redo that file.

@@ -29,7 +29,7 @@ runs the nightly vault job the same way, and Claude Code's hooks write the vault
 in between, see [docs/vault.md](docs/vault.md).
 
 Every device I work from (the phone's terminal, WSL on the desktop and laptop)
-is the same thin client, set up by `client/setup.sh`. It gives it WireGuard,
+has the same claude-term, set up by `client/setup.sh`. It gives it WireGuard,
 a `vps` ssh host, Claude Code, and two scripts: `unlock-vps` for the encrypted
 disk after a reboot and `claude-vps` for Claude Code inside the container.
 
@@ -39,7 +39,7 @@ disk after a reboot and `claude-vps` for Claude Code inside the container.
 taproot/
 ├── client/              setup for a device that works through the VPS
 ├── docs/                recovery, backups, alerts, the firewall guard and the vault hooks
-├── dotfiles/            bash, git, claude
+├── dotfiles/            bash, git, tmux, nvim, claude
 └── containers/claude/   compose file, Dockerfile, scripts copied to ~/scripts/
 ```
 

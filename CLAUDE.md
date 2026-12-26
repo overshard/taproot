@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-taproot is the `claude` container my VPS runs, the thin client setup, my dotfiles and the Claude Code config. Nothing here is a site, and there's no dev server.
+taproot is the `claude` container my VPS runs, the claude-term setup, my dotfiles and the Claude Code config. Nothing here is a site, and there's no dev server.
 
 ## The claude container
 
@@ -26,9 +26,9 @@ Claude maintains the host from inside the container with `on-host`, which runs a
 
 There's no browser in the container. `browser` in `containers/claude/scripts` drives the Brave that orchard runs at browser.bythewood.me, over DevTools on the `orchard-browser` network, and the browser skill in `dotfiles/claude/skills` says how. The container isn't on that network after a recreate, so run `sudo docker network connect orchard-browser claude` once it's back. The firewall lines that keep that Brave off private addresses are in `docs/firewall.md`.
 
-## Thin clients
+## claude-term
 
-Desktop WSL, laptop WSL and the phone are thin clients set up by `client/setup.sh`, with WireGuard, ssh and a read-only copy of the vault.
+Desktop WSL, laptop WSL and the phone each have a claude-term, a thin client of the VPS set up by `client/setup.sh`, with WireGuard, ssh and a read-only copy of the vault.
 
 ## Claude Code config
 

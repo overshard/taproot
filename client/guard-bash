@@ -1,0 +1,40 @@
+#!/bin/sh
+#
+# guard-bash
+#
+# Runs before every shell command Claude wants to run here, and refuses the ones
+# that download something and run it straight away. That's the usual way a bad
+# web page or README would try to take over. Permission rules can't do this,
+# since Claude Code splits a command at each | before it checks them.
+#
+# It catches mistakes and simple tricks and isn't a wall. A download saved to a
+# file and run later gets past it. Exit 2 blocks the command and tells Claude why.
+
+cmd=$(jq -r '.tool_input.command // empty' 2>/dev/null)
+
+# Joins lines that end in a backslash, so splitting a command up doesn't hide it.
+cmd=$(printf '%s\n' "$cmd" | sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta')
+
+# A shell, with or without a path, sudo or env in front.
+shell='((sudo|env|exec|command|nohup)( +-[^ ]+)* +)*([^ |]*/)?(ba|da|z|k)?sh'
+# The other languages are only a problem when they run what they're piped, so
+# curl | python3 -m json.tool is fine.
+interpreter='((sudo|env)( +-[^ ]+)* +)*([^ |]*/)?(python[0-9.]*|perl|ruby|node|bun|php)( +-)?'
+end='([^A-Za-z0-9_./-]|$)'
+download='(curl|wget)'
+
+refuse() {
+    printf '%s\n' "$cmd" | grep -Eq -- "$1" || return 0
+    echo "guard-bash: refused, $2. Download it to a file and read it first, or ask Isaac to run it." >&2
+    exit 2
+}
+
+# curl ... | bash
+refuse "$download .*\\| *$shell$end" "this pipes a download into a shell"
+# curl ... | python3
+refuse "$download .*\\| *$interpreter *([;&|)\"']|\$)" "this pipes a download into an interpreter"
+# bash <(curl ...), bash -c "$(curl ...)", eval "$(curl ...)", . <(curl ...)
+refuse "(^|[^A-Za-z0-9_.-])($shell( +-[a-z]+)*|eval|source|\\.) +[\"']?(<\\(|\\\$\\(|\`) *$download " "this runs a download as a script"
+# base64 -d | bash, which hides what's being run
+refuse "(base64|xxd|openssl) .*\\| *$shell$end" "this decodes something straight into a shell"
+exit 0
