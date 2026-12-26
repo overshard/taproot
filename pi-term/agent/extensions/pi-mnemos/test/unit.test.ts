@@ -30,8 +30,8 @@ describe("store", () => {
     expect(store.scanSecrets("token sk-abc12345678901234567890 here")).toBe("openai-style key");
     expect(store.scanSecrets("ghp_" + "A".repeat(30))).toBe("github PAT");
     expect(store.scanSecrets("github_pat_" + "B".repeat(30))).toBe("github PAT (fine)");
-    expect(store.scanSecrets("AKIAIOSFODNN7EXAMPLE")).toBe("aws access key");
-    expect(store.scanSecrets("xoxb-1234567890-abcd")).toBe("slack token");
+    expect(store.scanSecrets("AKIAIOSFODNN7EXAMPLE")).toBe("aws access key"); // gitleaks:allow
+    expect(store.scanSecrets("xoxb-1234567890-abcd")).toBe("slack token"); // gitleaks:allow
     expect(store.scanSecrets("Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")).toBe("bearer token");
     expect(store.scanSecrets("-----BEGIN OPENSSH PRIVATE KEY-----")).toBe("private key");
     expect(store.scanSecrets("api_key = abc12345xyz")).toBe("generic api key");
