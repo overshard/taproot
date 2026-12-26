@@ -46,7 +46,8 @@
     "DISABLE_ERROR_REPORTING": "1"
   },
   "worktree": {
-    "bgIsolation": "none"
+    "baseRef": "head",
+    "bgIsolation": "worktree"
   },
   "skipDangerousModePermissionPrompt": true,
   "remoteControlAtStartup": false,
