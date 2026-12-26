@@ -4,7 +4,7 @@
   "effortLevel": "medium",
   "theme": "dark",
   "outputStyle": "Concise",
-  "tui": "default",
+  "tui": "fullscreen",
   "disableWorkflows": true,
   "disableArtifact": true,
   "disableClaudeAiConnectors": true,
