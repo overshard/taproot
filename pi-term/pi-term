@@ -189,7 +189,8 @@ do_build() {
     git -C "$here" bundle create -q "$tmp/taproot.bundle" HEAD || die "couldn't pack taproot"
     as isaac sh -c 'set -e; cd ~; cat > .taproot.bundle; git init -q -b main taproot; cd taproot
         git fetch -q ../.taproot.bundle HEAD; git reset -q --hard FETCH_HEAD; rm ../.taproot.bundle
-        git remote add origin https://github.com/overshard/taproot' < "$tmp/taproot.bundle" || die "couldn't copy taproot"
+        git remote add origin https://github.com/overshard/taproot
+        git config branch.main.remote origin; git config branch.main.merge refs/heads/main' < "$tmp/taproot.bundle" || die "couldn't copy taproot"
 
     restore_files
     as isaac /home/isaac/taproot/pi-term/setup.sh || die "setup.sh had trouble, run it again inside $distro"
