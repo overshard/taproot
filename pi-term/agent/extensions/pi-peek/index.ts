@@ -9,7 +9,7 @@ import { createHash } from "node:crypto";
 import { resolve, relative, join, basename } from "node:path";
 import { homedir } from "node:os";
 
-const PEEK_HOME = resolve(import.meta.dir, "..");
+const PEEK_HOME = import.meta.dir;
 const STATE_FILE = `${PEEK_HOME}/state.json`;
 const SERVER = `${PEEK_HOME}/server.ts`;
 const REGISTRY = `${PEEK_HOME}/registry.json`;

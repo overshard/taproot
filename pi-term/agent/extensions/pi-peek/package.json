@@ -2,7 +2,7 @@
   "name": "pi-peek",
   "private": true,
   "type": "module",
-  "pi": { "extensions": ["./extension/index.ts"] },
+  "pi": { "extensions": ["./index.ts"] },
   "dependencies": {
     "mammoth": "^1.13.1",
     "marked": "^18.4.4",

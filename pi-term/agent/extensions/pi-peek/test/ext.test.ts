@@ -1,4 +1,4 @@
-// Tests for the pi-peek extension (../extension/index.ts),
+// Tests for the pi-peek extension (../index.ts),
 // driven through a mocked ExtensionAPI against the real module + real server.
 // Bugs 7-11 + registry regression.
 import { test, expect, beforeAll } from "bun:test";
@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 
-const EXT = join(import.meta.dir, "..", "extension", "index.ts");
+const EXT = join(import.meta.dir, "..", "index.ts");
 const PEEK_HOME = join(import.meta.dir, "..");
 const STATE = join(PEEK_HOME, "state.json");
 const REGISTRY = join(PEEK_HOME, "registry.json");
@@ -18,7 +18,7 @@ let modN = 0;
 async function freshExt() {
   // fresh module instance per call: the extension keeps module-level state
   // (child, lastDir), and tests need instances that never spawned the server.
-  const f = join(import.meta.dir, `.ext-instance-${++modN}.ts`);
+  const f = join(PEEK_HOME, `.ext-instance-${++modN}.ts`);
   writeFileSync(f, EXT_SRC);
   const mod = await import(f);
   const H: any = {};
