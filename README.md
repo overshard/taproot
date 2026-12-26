@@ -1,66 +1,75 @@
 # taproot
 
-Dotfiles, the container I write code in, and the setup for the devices I work
-from. That container is `claude` on my VPS, Claude Code driven over remote
-control from claude.ai or the app. Nothing is deployed from here, every site I
-run lives in [orchard](https://github.com/overshard/orchard).
+Everything I need to set up the places I write code. Most of my work is done by
+Claude Code in a container on my VPS, which I talk to from the Claude app or
+claude.ai, and my own devices only need enough on them to reach it and fix it.
+The sites I run aren't here, those are in
+[orchard](https://github.com/overshard/orchard).
+
+There are three setups in here and they share the same dotfiles:
+
+| Setup | Where it runs | What it's for |
+|---|---|---|
+| [`claude`](containers/claude) | Docker on my VPS | Where the work happens. It has my code, notes and backups |
+| [`claude-term`](claude-term/README.md) | WSL on my desktop and laptop, Debian on my phone | A small Debian that reaches the VPS over WireGuard, for when I want a terminal or something broke |
+| [`pi-term`](pi-term/README.md) | WSL on my desktop | A local AI, pi with a Qwen4 model, locked away from the VPS, my home network and Windows |
 
 ## Requirements
 
-A Debian host with Docker CE, and WireGuard to reach it, see
-[docs/recovery.md](docs/recovery.md) for what the VPS has on it.
+- `claude` needs a Debian host with Docker CE, and WireGuard to reach it.
+  [docs/recovery.md](docs/recovery.md) goes from an empty VPS to everything
+  running again.
+- `claude-term` needs a bare Debian, plus a WireGuard config and ssh key the VPS
+  knows.
+- `pi-term` needs a claude-term on Windows with an NVIDIA card. It's tuned for an
+  RTX 3070 with 32GB of RAM and downloads about 34GB the first time.
 
 ## Running it
 
-From a clone, as root on the host:
+`claude`, from a clone as root on the host. Rebuilding is the first line again,
+and never from inside the container since that kills the shell doing it:
 
 ```sh
 docker compose -f containers/claude/compose.yml up -d --build
 docker exec -it claude claude    # once, then /login
 ```
 
-Rebuilding it is the same `--build`, but run from the host and not from inside
-the container, since recreating it kills the shell doing it.
+`claude-term`, on the device. It only changes what's wrong, so it's also how I
+update one after a `git pull`, and `--check` shows what it would change:
 
-Its backups are the restic scripts in `containers/claude/scripts/`, with
-`restic-backup.timer` and `restic-check.timer` on the host exec'ing them into the
-container, see [docs/backups.md](docs/backups.md). `vault-sweep.timer` on the host
-runs the nightly vault job the same way, and Claude Code's hooks write the vault
-in between, see [docs/vault.md](docs/vault.md).
+```sh
+git clone https://github.com/overshard/taproot ~/taproot
+~/taproot/claude-term/setup.sh
+```
 
-Every device I work from (the phone's terminal, WSL on the desktop and laptop)
-has the same claude-term, set up by `claude-term/setup.sh`. It gives it WireGuard,
-a `vps` ssh host, Claude Code, and four scripts: `unlock-vps` for the encrypted
-disk after a reboot, `claude-vps` for Claude Code inside the container, and
-`vault-pull` and `vault-push` for the vault mirror and session transcripts.
+`pi-term`, from the desktop's claude-term, then `start-pi` inside it:
 
-The desktop also has pi-term, a WSL distro where pi and a local Qwen4 run as a user
-with no `sudo`, no Windows drives and no way to the VPS. `claude-term` backs it up,
-rebuilds it and reviews what the AI changes, see [pi-term/README.md](pi-term/README.md).
+```sh
+pi-term build
+```
 
 ## Layout
 
 ```
 taproot/
-├── claude-term/         setup for a device that works through the VPS
-├── pi-term/             a locked down WSL distro for local AI on the desktop
-├── docs/                recovery, backups, alerts, the firewall guard and the vault hooks
-├── dotfiles/            bash, git, tmux, nvim, claude
-└── containers/claude/   compose file, Dockerfile, scripts copied to ~/scripts/
+├── containers/claude/   Dockerfile, compose file and the scripts inside it
+├── claude-term/         setup.sh and the scripts for reaching the VPS
+├── pi-term/             setup.sh, the firewall, and pi's settings and extensions
+├── dotfiles/            bash, git, tmux, nvim and Claude Code's config
+└── docs/                recovery, backups, alerts, the firewall and my notes vault
 ```
 
 ## Things that will bite you
 
-- The mounted `docker.sock` is root-owned mode 660, so docker needs `sudo` in
-  the container and the docker group doesn't help.
-- Bind mounts of paths under `/home/dev` silently mount an empty directory,
-  since the daemon resolves them on the host. Use named volumes.
-- Debian's `/etc/profile` assigns `PATH` outright, so a login shell drops what
-  `ENV PATH` added. The image carries a `profile.d` snippet for it.
-- The repo password for backups can't be recovered, so keep it in Bitwarden
-  and on the offline paper copy.
-- The `dev` user is UID 1001 to match the volumes, so don't clean up the
-  `-u 1001`.
+- This is set up for me, so the names, addresses and user IDs are mine. Read a
+  `setup.sh` before running it and take the parts you want.
+- The backups can't be opened without their password and it can't be recovered,
+  so keep it somewhere that isn't the VPS, see [docs/backups.md](docs/backups.md).
+- Docker needs `sudo` in the `claude` container, since the mounted `docker.sock`
+  is root's.
+- Bind mounts of paths under `/home/dev` silently mount an empty directory, since
+  Docker looks for them on the host. Use named volumes.
+- The `dev` user is UID 1001 to match the volumes, so leave the `-u 1001` alone.
 - The gitleaks pre-commit hook is off in a fresh clone. Turn it on with
   `git config core.hooksPath .githooks`, which needs `apt install gitleaks`.
 
