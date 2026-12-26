@@ -366,6 +366,9 @@ done
 # Strata splits the model for the graphics card and saves the preset start-pi
 # uses, tuned for the desktop's RTX 3070. It takes a few minutes and 21GB, and
 # starts the model once to do it.
+#
+# pcie-frac is set because Strata otherwise times the CPU on the first request, and
+# if anything else is busy right then it runs at about 60% speed until a restart.
 # ============================================================================
 
 make_preset() {
@@ -384,7 +387,7 @@ make_preset() {
             --custom-label qwen4-heretic --data-dir ~/strata-data --feed /opt/pi-term/strata \
             --context 256k --kv int8 --vision off --drafting dflash2 --access local --port 8082 \
             --api-key "$(cat ~/.config/strata/api-key)" --set expert-cache=1228 \
-            --set kv-resident=16384 --set draft-conf=0.5 \
+            --set kv-resident=16384 --set draft-conf=0.5 --set pcie-frac=0.20 \
             --set adapt-every=2 --set adapt-swaps=192 --set adapt-decay=0.92 \
             --set STRATA_ARENA_RAM_WAIT_S=0 --set STRATA_RAM_KEEP_GIB=0 --set STRATA_RESIDENT_HEADROOM_GIB=2 \
             --save-preset qwen4-heretic --tune skip --yes --no-tui
@@ -393,7 +396,7 @@ make_preset() {
 }
 
 step "the model is ready to start"
-check 'as_pi "jq -e \".extra[\\\"--expert-cache\\\"] == \\\"1228\\\"\" ~/.config/strata/launch-presets/qwen4-heretic.json"'
+check 'as_pi "jq -e \".extra | .[\\\"--expert-cache\\\"] == \\\"1228\\\" and .[\\\"--pcie-frac\\\"] == \\\"0.20\\\"\" ~/.config/strata/launch-presets/qwen4-heretic.json"'
 fix 'make_preset'
 
 
