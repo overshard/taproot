@@ -109,7 +109,7 @@ terminal again like above, run `vault-pull` and it's done.
 - `vault-push` runs when a Claude session here compacts or ends, and sends its
   transcript to the VPS to be journaled.
 - `~/CLAUDE.md` links to `~/memory/client.md`, the scripts in
-  `~/.local/bin` and this README link into `~/taproot/client`.
+  `~/.local/bin` and this README link into `~/taproot/claude-term`.
 
 ## If something's off
 
