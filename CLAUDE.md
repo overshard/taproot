@@ -2,6 +2,14 @@
 
 taproot is the `claude` container my VPS runs, the claude-term setup, my dotfiles and the Claude Code config. Nothing here is a site, and there's no dev server.
 
+## Working in a worktree
+
+Change code here in a git worktree with EnterWorktree and not in the main checkout, so sessions running at the same time don't edit the same files. They go in `.claude/worktrees/`, which is in `.gitignore`, and start from the local `main` since `worktree.baseRef` is `head`.
+
+- Commit in the worktree, then rebase on `main`, fast-forward `main` to it, push from the main checkout and remove the worktree and its branch.
+- A worktree has no ignored files like `.env`, so build and deploy from the main checkout after merging.
+- Don't run `client/setup.sh` without `--check` from a worktree, since it would link home to files that go away with it. `--check` reports those links as drift there, which is expected.
+
 ## The claude container
 
 It's built from `containers/claude/Dockerfile` by `containers/claude/compose.yml`. Volumes back `code/`, `.claude/`, `.ssh/`, `.restic/` and `orchard-backup/`, and the dev user is UID 1001 to match them, so don't drop the `-u` on the useradd.
