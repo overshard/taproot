@@ -107,11 +107,16 @@ step "systemd is running"
 check '[ -d /run/systemd/system ]'
 by_hand "On WSL set systemd=true under [boot] in /etc/wsl.conf and run wsl --shutdown"
 
-# WSL uses the Windows PC's name otherwise. It shows after the next restart.
+# WSL uses the Windows PC's name otherwise. It only reads the file when the distro
+# starts, so the second step is the reminder to restart it.
 if [ "$platform" = wsl ]; then
     step "the hostname is claude-term"
     check 'grep "^hostname=claude-term$" /etc/wsl.conf'
     fix 'printf "\n[network]\nhostname=claude-term\n" | sudo -n tee -a /etc/wsl.conf >/dev/null'
+
+    step "the hostname is in use"
+    check '[ "$(hostname)" = claude-term ]'
+    by_hand "Run wsl --terminate claude-term from Windows and open it again"
 fi
 
 # Keeps times in logs and the journal in my own timezone.
