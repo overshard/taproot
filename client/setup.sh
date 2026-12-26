@@ -190,9 +190,11 @@ fix 'curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$HOME/.local/b
 
 # Swap goes in compressed RAM, never on the disk. A zram swap that's already on
 # is left as it is, like the one the phone's image comes with. WSL distros share
-# one kernel, so on the desktop the local AI's distro gets this swap too.
+# one kernel, so on the desktop the local AI's distro gets this swap too. It also
+# means the swap can be another distro's and gone after a restart, so on WSL this
+# one's own service has to be enabled as well.
 step "zram swap is on"
-check 'grep zram /proc/swaps'
+check 'grep zram /proc/swaps && { [ "$platform" != wsl ] || systemctl is-enabled zram.service; }'
 fix 'sudo -n install -D -m 644 client/files/zram.service /etc/systemd/system/zram.service &&
      sudo -n systemctl daemon-reload && sudo -n systemctl enable --now zram.service'
 
