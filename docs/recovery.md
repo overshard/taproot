@@ -29,7 +29,7 @@ None of these are in any backup.
   `/srv`. The restic password is also on the paper, since without it the
   snapshots can't be opened by anyone.
 - A Cloudflare login that can see both zones.
-- A device with WireGuard and ssh, which `client/setup.sh` gives you.
+- A device with WireGuard and ssh, which `claude-term/setup.sh` gives you.
 
 ## 1. The host
 
@@ -38,8 +38,8 @@ config in `/etc`:
 
 - sshd with passwords and root login off, WireGuard on 51820/udp as 10.77.0.1,
   and ufw allowing only 51820/udp and everything on wg0. Re-add each client's
-  peer and key, `client/setup.sh` prints what it needs. A new VPS has a new
-  WireGuard key and address and `client/setup.sh` leaves an existing
+  peer and key, `claude-term/setup.sh` prints what it needs. A new VPS has a new
+  WireGuard key and address and `claude-term/setup.sh` leaves an existing
   `wg0.conf` alone, so on each client change `PublicKey` and `Endpoint` in
   `/etc/wireguard/wg0.conf` and run `sudo systemctl restart wg-quick@wg0`.
 - A LUKS file container mounted at `/srv` with `noauto`, so boot never waits
@@ -125,7 +125,7 @@ sudo systemctl daemon-reload
 ```
 
 After that `sudo systemctl start srv.mount` asks for the passphrase, mounts
-`/srv` and starts both, which is all `client/unlock-vps` does. Containerd's
+`/srv` and starts both, which is all `claude-term/unlock-vps` does. Containerd's
 root is `root = "/srv/containerd"` in `/etc/containerd/config.toml`.
 
 **NOTE:** the file takes its 32G whether `/srv` is full or not, which leaves

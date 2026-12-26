@@ -6,9 +6,9 @@
 # a terminal to run Claude and reach the VPS from, and keeps it that way.
 # Anything not in here is left alone.
 #
-#   client/setup.sh               fix whatever has drifted
-#   client/setup.sh --check       only report drift, exits 1 if there is any
-#   client/setup.sh 10.77.0.4 203.0.113.10 abc...=
+#   claude-term/setup.sh               fix whatever has drifted
+#   claude-term/setup.sh --check       only report drift, exits 1 if there is any
+#   claude-term/setup.sh 10.77.0.4 203.0.113.10 abc...=
 #                                 first run, with this device's wg address, the
 #                                 VPS's endpoint ip and its wg public key
 #
@@ -44,7 +44,7 @@ check_only=
 case $# in
 0) addr= ;;
 3) addr=$1 endpoint=$2 vpskey=$3 ;;
-*) grep '^#   client\|^#      ' "$0" | sed 's/^# *//' >&2; exit 2 ;;
+*) grep '^#   claude-term\|^#      ' "$0" | sed 's/^# *//' >&2; exit 2 ;;
 esac
 
 # drift is 1 once anything was wrong, failed is 1 once something couldn't be
@@ -87,7 +87,7 @@ by_hand() {
     drift=1 failed=1
 }
 
-# Everything below runs from the top of the repo, so client/ and dotfiles/ are
+# Everything below runs from the top of the repo, so claude-term/ and dotfiles/ are
 # the ones in taproot.
 cd "$(dirname "$0")/.." || exit 1
 repo=$PWD
@@ -128,8 +128,8 @@ fix 'sudo -n timedatectl set-timezone America/New_York'
 
 # Logs can otherwise grow to gigabytes. journald reads the file when it restarts.
 step "journald is capped at 50MB"
-check 'cmp client/files/journald.conf /etc/systemd/journald.conf.d/50-thin-client.conf'
-fix 'sudo -n install -D -m 644 client/files/journald.conf /etc/systemd/journald.conf.d/50-thin-client.conf &&
+check 'cmp claude-term/files/journald.conf /etc/systemd/journald.conf.d/50-thin-client.conf'
+fix 'sudo -n install -D -m 644 claude-term/files/journald.conf /etc/systemd/journald.conf.d/50-thin-client.conf &&
      sudo -n systemctl restart systemd-journald'
 
 
@@ -141,15 +141,15 @@ fix 'sudo -n install -D -m 644 client/files/journald.conf /etc/systemd/journald.
 
 # Recommends are how wireguard-tools once dragged a whole kernel in.
 step "apt doesn't install recommends"
-check 'cmp client/files/apt.conf /etc/apt/apt.conf.d/99thin-client'
-fix 'sudo -n install -D -m 644 client/files/apt.conf /etc/apt/apt.conf.d/99thin-client'
+check 'cmp claude-term/files/apt.conf /etc/apt/apt.conf.d/99thin-client'
+fix 'sudo -n install -D -m 644 claude-term/files/apt.conf /etc/apt/apt.conf.d/99thin-client'
 
 # WSL and the phone boot their own kernel, so Debian's is only a waste there.
 if [ "$platform" != other ]; then
     # A negative priority tells apt to never pick these packages.
     step "apt never installs a kernel"
-    check 'cmp client/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
-    fix 'sudo -n install -D -m 644 client/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
+    check 'cmp claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
+    fix 'sudo -n install -D -m 644 claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 
     # Lists the kernels that are installed, to remove any there are.
     kernels() { dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-image-*' 2>/dev/null | awk '$1 == "ii" { print $2 }'; }
@@ -197,7 +197,7 @@ fix 'curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$HOME/.local/b
 # one's own service has to be enabled as well.
 step "zram swap is on"
 check 'grep zram /proc/swaps && { [ "$platform" != wsl ] || systemctl is-enabled zram.service; }'
-fix 'sudo -n install -D -m 644 client/files/zram.service /etc/systemd/system/zram.service &&
+fix 'sudo -n install -D -m 644 claude-term/files/zram.service /etc/systemd/system/zram.service &&
      sudo -n systemctl daemon-reload && sudo -n systemctl enable --now zram.service'
 
 # Anything but zram in /proc/swaps, after its heading line, is on the disk.
@@ -337,7 +337,7 @@ if [ -z "$check_only" ] && [ -z "$addr" ] && at_terminal &&
     { [ ! -f "$sshkey" ] || { ! has_wgconf && ! sudo -n test -f /etc/wireguard/wg0.conf; }; }; then
     if ! restore_keys && ! has_wgconf && ! sudo -n test -f /etc/wireguard/wg0.conf; then
         echo "Stopping here. Run setup.sh again to paste the note, or for a new device:"
-        echo "  client/setup.sh <its wg address> <vps endpoint ip> <vps wg public key>"
+        echo "  claude-term/setup.sh <its wg address> <vps endpoint ip> <vps wg public key>"
         exit 1
     fi
 fi
@@ -420,7 +420,7 @@ fix 'mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed255
 # Adds the vps entry to the end and leaves any other hosts alone.
 step "ssh knows the vps host"
 check 'grep "^Host vps$" ~/.ssh/config'
-fix 'cat client/files/ssh_config >> ~/.ssh/config && chmod 600 ~/.ssh/config'
+fix 'cat claude-term/files/ssh_config >> ~/.ssh/config && chmod 600 ~/.ssh/config'
 
 # Without this ssh hangs for minutes when the VPS is down. Devices set up before
 # it was in files/ssh_config get the line added.
@@ -460,14 +460,14 @@ fix 'save_keys'
 # -ef is true when both names lead to the same file.
 for script in claude-vps unlock-vps vault-pull vault-push; do
     step "$script is linked into ~/.local/bin"
-    check '[ ~/.local/bin/$script -ef client/$script ]'
-    fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/client/$script" ~/.local/bin/$script'
+    check '[ ~/.local/bin/$script -ef claude-term/$script ]'
+    fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/claude-term/$script" ~/.local/bin/$script'
 done
 
 # --backup keeps whatever was there before as <name>.before-client.
 step "~/README.md links to taproot"
-check '[ ~/README.md -ef client/README.md ]'
-fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/client/README.md" ~/README.md'
+check '[ ~/README.md -ef claude-term/README.md ]'
+fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/claude-term/README.md" ~/README.md'
 
 # This lives in the vault mirror, so an edit on the VPS reaches every device.
 step "~/CLAUDE.md links to the vault"
@@ -516,7 +516,7 @@ json() { if [ -s "$1" ]; then cat "$1"; else echo '{}'; fi; }
 # Prints this device's settings with the repo's laid over them. A list in the
 # repo's replaces the device's whole list.
 merged_settings() {
-    { json ~/.claude/settings.json; cat client/claude-settings.json; } |
+    { json ~/.claude/settings.json; cat claude-term/claude-settings.json; } |
         jq -S -s '.[0] * .[1]'
 }
 

@@ -8,7 +8,7 @@ Change code here in a git worktree with EnterWorktree and not in the main checko
 
 - Commit in the worktree, then rebase on `main`, fast-forward `main` to it, push from the main checkout and remove the worktree and its branch.
 - A worktree has no ignored files like `.env`, so build and deploy from the main checkout after merging.
-- Don't run `client/setup.sh` without `--check` from a worktree, since it would link home to files that go away with it. `--check` reports those links as drift there, which is expected.
+- Don't run `claude-term/setup.sh` without `--check` from a worktree, since it would link home to files that go away with it. `--check` reports those links as drift there, which is expected.
 
 ## The claude container
 
@@ -36,7 +36,7 @@ There's no browser in the container. `browser` in `containers/claude/scripts` dr
 
 ## claude-term
 
-Desktop WSL, laptop WSL and the phone each have a claude-term, a thin client of the VPS set up by `client/setup.sh`, with WireGuard, ssh and a read-only copy of the vault.
+Desktop WSL, laptop WSL and the phone each have a claude-term, a thin client of the VPS set up by `claude-term/setup.sh`, with WireGuard, ssh and a read-only copy of the vault.
 
 ## Claude Code config
 

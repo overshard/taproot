@@ -13,14 +13,14 @@ use a terminal.
 | `claude-vps` | Remote control is down or Claude needs a fresh `/login` |
 | `ssh vps` | A shell on the VPS, then `sudo docker exec -it -u dev claude bash` for the container |
 | `vault-pull` | `~/memory` is empty or old |
-| `~/taproot/client/setup.sh --check` | See if anything here has drifted |
-| `~/taproot/client/setup.sh` | Fix whatever has drifted |
+| `~/taproot/claude-term/setup.sh --check` | See if anything here has drifted |
+| `~/taproot/claude-term/setup.sh` | Fix whatever has drifted |
 
 ## Keeping it in line
 
 ```sh
 git -C ~/taproot pull --ff-only
-~/taproot/client/setup.sh
+~/taproot/claude-term/setup.sh
 sudo apt-get update && sudo apt-get full-upgrade
 claude update
 ```
@@ -73,7 +73,7 @@ the note, so paste the whole thing.
 ```sh
 sudo apt-get update && sudo apt-get install -y git
 git clone https://github.com/overshard/taproot ~/taproot
-~/taproot/client/setup.sh
+~/taproot/claude-term/setup.sh
 ```
 
 Then close the terminal and open it again, so it finds the new commands. On WSL
@@ -91,7 +91,7 @@ On a bare Debian 13, either WSL or the Pixel's Linux terminal:
 ```sh
 sudo apt-get update && sudo apt-get install -y git
 git clone https://github.com/overshard/taproot ~/taproot
-~/taproot/client/setup.sh <this device's wg address> <vps endpoint ip> <vps wg public key>
+~/taproot/claude-term/setup.sh <this device's wg address> <vps endpoint ip> <vps wg public key>
 ```
 
 It prints the public keys and the preshared key that go on the VPS, and it shows
