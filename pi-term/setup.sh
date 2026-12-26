@@ -359,6 +359,9 @@ make_preset() {
     if [ -f $store/dflash2/draft_vocab.bin.ok ]; then
         as_pi "mkdir -p ~/strata-data/dflash2 && cp -n $store/dflash2/*.pack $store/dflash2/*.bin ~/strata-data/dflash2/"
     fi
+    # The same large pages pi-session.service uses. They don't count towards the
+    # memory cap, and without them the model hits it and starts swapping.
+    sudo -n sh -c "sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; echo 8330 > /proc/sys/vm/nr_hugepages"
     sudo -n systemd-run --quiet --pipe --wait --collect --uid=pi --gid=pi --working-directory=/home/pi \
         -p LimitMEMLOCK=infinity -p MemoryHigh=10G -p NoNewPrivileges=yes -E HOME=/home/pi \
         -E PATH=/home/pi/.local/bin:/home/pi/.bun/bin:/usr/local/bin:/usr/bin:/bin:/usr/lib/wsl/lib \
@@ -371,6 +374,7 @@ make_preset() {
             --set STRATA_ARENA_RAM_WAIT_S=0 --set STRATA_RAM_KEEP_GIB=0 --set STRATA_RESIDENT_HEADROOM_GIB=2 \
             --save-preset qwen4-heretic --tune skip --yes --no-tui
             strata launch --stop --preset qwen4-heretic'
+    sudo -n sh -c "echo 0 > /proc/sys/vm/nr_hugepages; echo 3 > /proc/sys/vm/drop_caches"
 }
 
 step "the model is ready to start"
