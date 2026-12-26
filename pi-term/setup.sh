@@ -178,7 +178,7 @@ check 'cmp pi-term/files/session /usr/local/lib/pi-term/session'
 fix 'root_file 755 pi-term/files/session /usr/local/lib/pi-term/session'
 
 step "the firewall is on and starts at boot"
-check 'systemctl is-enabled pi-firewall && systemctl is-active pi-firewall && sudo -n nft list table inet pi_term | grep "skuid != 1500"'
+check 'systemctl is-enabled pi-firewall && systemctl is-active pi-firewall && sudo -n nft list table inet pi_term | grep "skuid 1500 oifname"'
 fix 'sudo -n systemctl enable -q pi-firewall && sudo -n systemctl restart pi-firewall'
 or_stop
 

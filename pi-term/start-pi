@@ -8,7 +8,7 @@
 if ! systemctl is-active -q pi-session; then
     # The one check that matters most: nothing starts if pi could reach the VPS.
     sudo -n systemctl restart pi-firewall
-    if ! sudo -n nft list table inet pi_term 2>/dev/null | grep -q 'skuid != 1500' ||
+    if ! sudo -n nft list table inet pi_term 2>/dev/null | grep -q 'skuid 1500 oifname' ||
         sudo -n -u pi timeout 3 bash -c '</dev/tcp/10.77.0.1/22' 2>/dev/null; then
         echo "The firewall isn't keeping pi off the VPS, so nothing was started. Run ~/taproot/pi-term/setup.sh" >&2
         exit 1

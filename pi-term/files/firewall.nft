@@ -1,16 +1,16 @@
 # Keeps the pi user off the VPS, the home network and Windows, and leaves the
-# internet open. WSL distros share one network, so this loads for all of them,
-# and only user ID 1500 keeps claude-term's own traffic out of it.
+# internet open. WSL distros share one network, so this loads for all of them.
+# Every rule names user ID 1500, since some packets belong to no user at all and
+# "anyone but pi" would leave claude-term's out.
 table inet pi_term
 delete table inet pi_term
 table inet pi_term {
     chain output {
         type filter hook output priority 0; policy accept;
-        meta skuid != 1500 accept
         # WSL's own DNS is inside the blocked addresses.
-        ip daddr 10.255.255.254 meta l4proto { tcp, udp } th dport 53 accept
-        oifname "wg0" counter reject
-        ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } counter reject
-        ip6 daddr { fc00::/7, fe80::/10 } counter reject
+        meta skuid 1500 ip daddr 10.255.255.254 meta l4proto { tcp, udp } th dport 53 accept
+        meta skuid 1500 oifname "wg0" counter reject
+        meta skuid 1500 ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } counter reject
+        meta skuid 1500 ip6 daddr { fc00::/7, fe80::/10 } counter reject
     }
 }
