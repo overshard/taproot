@@ -208,7 +208,7 @@ get_file() {
         curl -fL --progress-bar --retry 5 -C - -o "$store/$file.part" "$url" || return 1
         if ! good "$store/$file.part"; then
             echo "        the checksum is wrong, so it was thrown away"
-            rm -f "$store/$file.part"
+            rm -f "${store:?}/${file:?}.part"
             return 1
         fi
         mv "$store/$file.part" "$store/$file"
@@ -290,11 +290,12 @@ pi_tree() { as_pi "cd ~/.pi/agent 2>/dev/null && $tree"; }
 
 # Files that were installed before and aren't in the repo now get removed.
 install_agent() {
-    repo_tree | cut -c67- > /tmp/pi-term-new.$$
-    cut -c67- /etc/pi-term/installed 2>/dev/null | grep -vxFf /tmp/pi-term-new.$$ |
+    new=$(mktemp) || return 1
+    repo_tree | cut -c67- > "$new"
+    cut -c67- /etc/pi-term/installed 2>/dev/null | grep -vxFf "$new" |
         as_pi 'mkdir -p ~/.pi/agent && cd ~/.pi/agent && xargs -r -d "\n" rm -f --'
-    tar cf - -C pi-term/agent -T /tmp/pi-term-new.$$ | as_pi 'tar xf - -C ~/.pi/agent --no-same-permissions'
-    rm -f /tmp/pi-term-new.$$
+    tar cf - -C pi-term/agent -T "$new" | as_pi 'tar xf - -C ~/.pi/agent --no-same-permissions'
+    rm -f "${new:?}"
     repo_tree | sudo -n tee /etc/pi-term/installed >/dev/null
 }
 
