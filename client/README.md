@@ -33,6 +33,26 @@ its business.
 Claude runs `setup.sh --check` when a session starts here, so drift shows up
 in the session.
 
+## A fresh WSL distro
+
+From PowerShell, and pick `isaac` when it asks for a username:
+
+```powershell
+wsl --install Debian --name claude-term
+```
+
+Then inside it, turn on `sudo` without a password, since `setup.sh` never stops
+to ask for one:
+
+```sh
+echo "$USER ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/$USER
+sudo apt-get update
+```
+
+Then carry on with the next section. WSL distros share one network, so only one of
+them can run the tunnel. Turn it off in the old one first with
+`sudo systemctl disable --now wg-quick@wg0`.
+
 ## After a wipe or restore
 
 The only things here that can't be downloaded again are this device's two keys,
@@ -54,26 +74,6 @@ git clone https://github.com/overshard/taproot ~/taproot
 An Android update can wipe the phone's terminal, and its restore only brings
 back home. The keys are in home, so then `setup.sh` is all it needs and it
 won't ask.
-
-## A fresh WSL distro
-
-From PowerShell, and pick `isaac` when it asks for a username:
-
-```powershell
-wsl --install Debian --name claude-term
-```
-
-Then inside it, turn on `sudo` without a password, since `setup.sh` never stops
-to ask for one:
-
-```sh
-echo "$USER ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/$USER
-sudo apt-get update
-```
-
-After that it's the same as above. WSL distros share one network, so only one of
-them can run the tunnel. Turn it off in the old one first with
-`sudo systemctl disable --now wg-quick@wg0`.
 
 ## A new device
 
