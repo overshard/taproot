@@ -11,7 +11,7 @@ In `pi-term`, logged in as `isaac`:
 
 | Command | What it does |
 |---|---|
-| `start-pi` | Starts Strata and pi, or goes back to them. `Ctrl+b d` leaves them running |
+| `start-pi` | Starts Strata and pi, or goes back to them. `Ctrl+b d` leaves them running while a pi-term window is open |
 | `stop-pi` | Stops them and frees the graphics card and RAM. Do this before gaming |
 | `~/taproot/pi-term/setup.sh --check` | See if anything has drifted |
 | `~/taproot/pi-term/setup.sh` | Fix whatever has drifted |
@@ -28,7 +28,8 @@ In `claude-term` on the desktop:
 | `pi-term diff` | Shows what pi changed in its extensions and `AGENTS.md` |
 | `pi-term pull` | Copies those changes into a taproot worktree for Claude to review |
 
-Close GPU apps before `start-pi`. Windows only has about 4.5GB of RAM left while
+WSL shuts the distro down soon after its last window closes, and pi with it. Close
+GPU apps before `start-pi`. Windows only has about 4.5GB of RAM left while
 the model is loaded.
 
 ## Two users
