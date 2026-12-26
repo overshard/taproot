@@ -11,9 +11,9 @@
 mirror=$HOME/memory
 if [ -t 1 ]; then
     # --foreground lets Ctrl+C reach git.
-    limit="--foreground 0" quiet= out=/dev/stdout
+    limit="--foreground 0" quiet=
 else
-    limit=${VAULT_PULL_TIMEOUT:-25} quiet=-q out=/dev/null
+    limit=${VAULT_PULL_TIMEOUT:-25} quiet=-q
 fi
 
 update() {
@@ -26,9 +26,13 @@ update() {
         git -C "$mirror" reset $quiet --hard refs/remotes/origin/master
 }
 
-update > "$out" 2>&1
+# The terminal is never opened by path, since on the phone another user owns it.
+if [ -t 1 ]; then
+    update
+    exit
+fi
+update > /dev/null 2>&1
 status=$?
-[ -t 1 ] && exit "$status"
 if [ "$status" != 0 ]; then
     age=$(git -C "$mirror" log -1 --format=%cr 2>/dev/null)
     echo "vault-pull couldn't update ~/memory. Its last commit is from: ${age:-never, it has no copy yet}. Run vault-pull in a terminal to see why."
