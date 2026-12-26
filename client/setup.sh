@@ -168,13 +168,13 @@ fix 'curl -fsSL https://claude.ai/install.sh | bash'
 # is left as it is, like the one the phone's image comes with. WSL distros share
 # one kernel, so on the desktop the local AI's distro gets this swap too.
 step "zram swap is on"
-check 'grep "^/dev/zram" /proc/swaps'
+check 'grep zram /proc/swaps'
 fix 'sudo -n install -D -m 644 client/files/zram.service /etc/systemd/system/zram.service &&
      sudo -n systemctl daemon-reload && sudo -n systemctl enable --now zram.service'
 
 # Anything but zram in /proc/swaps, after its heading line, is on the disk.
 step "no swap is on the disk"
-check '! tail -n +2 /proc/swaps | grep -v "^/dev/zram"'
+check '! tail -n +2 /proc/swaps | grep -v zram'
 by_hand "On WSL set swap=0 under [wsl2] in .wslconfig and run wsl --shutdown. Elsewhere swapoff the file, take it out of /etc/fstab and delete it"
 
 
