@@ -107,6 +107,13 @@ step "systemd is running"
 check '[ -d /run/systemd/system ]'
 by_hand "On WSL set systemd=true under [boot] in /etc/wsl.conf and run wsl --shutdown"
 
+# WSL uses the Windows PC's name otherwise. It shows after the next restart.
+if [ "$platform" = wsl ]; then
+    step "the hostname is claude-term"
+    check 'grep "^hostname=claude-term$" /etc/wsl.conf'
+    fix 'printf "\n[network]\nhostname=claude-term\n" | sudo -n tee -a /etc/wsl.conf >/dev/null'
+fi
+
 # Keeps times in logs and the journal in my own timezone.
 step "timezone is New York"
 check '[ "$(timedatectl show -p Timezone --value)" = America/New_York ]'
