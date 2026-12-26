@@ -340,10 +340,11 @@ for extension in pi-brave pi-peek; do
     fix 'as_pi "cd ~/.pi/agent/extensions/$extension && bun install --frozen-lockfile --ignore-scripts && sha256sum bun.lock > node_modules/.pi-term"'
 done
 
-# Turns on most of Brave's ad blocking lists, in the profile pi-brave uses.
+# Turns on most of Brave's ad blocking lists, in the profile pi-brave uses. A new
+# profile has to download the catalog first, so the first try can find none.
 step "Brave has its filter lists"
 check 'as_pi "[ -f ~/.pi/agent/extensions/pi-brave/profile/.lists-on ]"'
-fix 'as_pi "cd ~/.pi/agent/extensions/pi-brave && timeout 120 bun run seed-lists.ts && touch profile/.lists-on"'
+fix 'as_pi "cd ~/.pi/agent/extensions/pi-brave && for try in 1 2 3; do timeout 90 bun run seed-lists.ts | tee /tmp/lists; grep -q \"^rows seen: [1-9]\" /tmp/lists && touch profile/.lists-on && break; done"'
 
 # pi gives extensions its own packages when it loads them, but a plain bun test
 # only finds them through here.

@@ -232,6 +232,9 @@ fetch_agent() {
         -o -type f ! -name state.json ! -name "registry.json*" ! -name ".ext-instance-*" -print0 | tar cf - --null -T -' </dev/null > "$tmp/agent.tar"
     mkdir -p "$tmp/pi" "$tmp/taproot"
     tar xf "$tmp/agent.tar" -C "$tmp/pi" --no-same-owner --no-same-permissions || die "couldn't read pi's files"
+    # A link could point anywhere, so it's named here and never copied.
+    as pi sh -c 'cd ~/.pi/agent && find AGENTS.md extensions \( -name node_modules -o -name profile -o -name .git \) -prune -o -type l -print' </dev/null |
+        tr -d '\033' | sed 's/^/pi-term: skipped a link, /' >&2
     cp -r "$1/agent/AGENTS.md" "$1/agent/extensions" "$tmp/taproot/"
 }
 
