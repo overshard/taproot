@@ -464,6 +464,13 @@ for script in claude-vps unlock-vps vault-pull vault-push; do
     fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/claude-term/$script" ~/.local/bin/$script'
 done
 
+# Only the desktop has the NVIDIA card pi-term needs, and WSL puts its tools here.
+if [ -x /usr/lib/wsl/lib/nvidia-smi ]; then
+    step "pi-term is linked into ~/.local/bin"
+    check '[ ~/.local/bin/pi-term -ef pi-term/pi-term ]'
+    fix 'ln -sfn "$repo/pi-term/pi-term" ~/.local/bin/pi-term'
+fi
+
 # --backup keeps whatever was there before as <name>.before-client.
 step "~/README.md links to taproot"
 check '[ ~/README.md -ef claude-term/README.md ]'

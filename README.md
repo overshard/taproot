@@ -34,11 +34,16 @@ a `vps` ssh host, Claude Code, and four scripts: `unlock-vps` for the encrypted
 disk after a reboot, `claude-vps` for Claude Code inside the container, and
 `vault-pull` and `vault-push` for the vault mirror and session transcripts.
 
+The desktop also has pi-term, a WSL distro where pi and a local Qwen4 run as a user
+with no `sudo`, no Windows drives and no way to the VPS. `claude-term` backs it up,
+rebuilds it and reviews what the AI changes, see [pi-term/README.md](pi-term/README.md).
+
 ## Layout
 
 ```
 taproot/
 ├── claude-term/         setup for a device that works through the VPS
+├── pi-term/             a locked down WSL distro for local AI on the desktop
 ├── docs/                recovery, backups, alerts, the firewall guard and the vault hooks
 ├── dotfiles/            bash, git, tmux, nvim, claude
 └── containers/claude/   compose file, Dockerfile, scripts copied to ~/scripts/

@@ -71,6 +71,12 @@
             "type": "command",
             "command": "$HOME/taproot/claude-term/setup.sh --check || true",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "[ ! -x \"$HOME/.local/bin/pi-term\" ] || \"$HOME/.local/bin/pi-term\" backup-daily",
+            "timeout": 600,
+            "async": true
           }
         ]
       }

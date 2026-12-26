@@ -38,6 +38,15 @@ There's no browser in the container. `browser` in `containers/claude/scripts` dr
 
 Desktop WSL, laptop WSL and the phone each have a claude-term, a thin client of the VPS set up by `claude-term/setup.sh`, with WireGuard, ssh and a read-only copy of the vault.
 
+## pi-term
+
+The desktop's WSL distro for local AI, set up by `pi-term/setup.sh` and looked after from `claude-term` with `pi-term/pi-term`. `pi-term/README.md` explains the two users, the firewall and the backups.
+
+- Everything under `pi-term/agent` was written by a local AI and reviewed here. When reviewing a `pi-term pull`, look for secrets, personal details (this repo is public), network calls and anything reaching outside `/home/pi`.
+- Never run pi's code, tests included, anywhere but as the `pi` user in `pi-term`, since `claude-term` has the VPS keys.
+- Read and write `/home/pi` only as `pi`, never as `isaac` or root, so a link in there can't lead somewhere else.
+- `pi-term rebuild` deletes the distro, so it only works for Isaac at a terminal.
+
 ## Claude Code config
 
 `dotfiles/claude/` is symlinked into `~/.claude` except `settings.json`, which is a template since the live one is machine-local. The vault hooks are in `dotfiles/claude/hooks/` and `docs/vault.md` explains them.
