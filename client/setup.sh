@@ -54,9 +54,10 @@ drift=0 failed=0
 # step only remembers the name, for the lines after it to print.
 step() { name=$1; }
 
-# check runs its command and remembers if it passed. eval is what runs text as a
-# command, and [ -t 1 ] means only say ok in a terminal.
+# check runs its command, and remembers it and if it passed. eval is what runs
+# text as a command, and [ -t 1 ] means only say ok in a terminal.
 check() {
+    test=$1
     if eval "$1" >/dev/null 2>&1; then
         passed=1
         [ -t 1 ] && echo "ok      $name"
@@ -66,7 +67,8 @@ check() {
 }
 
 # fix does nothing if the check passed. Otherwise it runs its command, or with
-# --check only says what's wrong.
+# --check only says what's wrong. The check runs again afterwards, since an
+# installer that couldn't be downloaded still looks like it worked.
 fix() {
     [ -n "$passed" ] && return
     if [ -n "$check_only" ]; then
@@ -74,7 +76,7 @@ fix() {
         drift=1
     else
         echo "fixing  $name"
-        eval "$1" || { echo "failed  $name"; failed=1; }
+        eval "$1" && eval "$test" >/dev/null 2>&1 || { echo "failed  $name"; failed=1; }
     fi
 }
 
@@ -149,11 +151,11 @@ if [ "$platform" != other ]; then
     check 'cmp client/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
     fix 'sudo -n install -D -m 644 client/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 
-    # List the kernels that are installed now, and remove any there are.
-    kernels=$(dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-image-*' 2>/dev/null | awk '$1 == "ii" { print $2 }')
+    # Lists the kernels that are installed, to remove any there are.
+    kernels() { dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-image-*' 2>/dev/null | awk '$1 == "ii" { print $2 }'; }
     step "no Debian kernel is installed"
-    check '[ -z "$kernels" ]'
-    fix 'sudo -n apt-get purge -y -q $kernels'
+    check '[ -z "$(kernels)" ]'
+    fix 'sudo -n apt-get purge -y -q $(kernels)'
 fi
 
 # To add a package to every device, add it to this list. "ii" is how dpkg marks
@@ -215,6 +217,9 @@ by_hand "On WSL set swap=0 under [wsl2] in .wslconfig and run wsl --shutdown. El
 wgconf=$HOME/.config/wireguard/wg0.conf
 sshkey=$HOME/.ssh/id_ed25519
 
+# True when home has a WireGuard config with its private key filled in.
+has_wgconf() { grep -q '^PrivateKey = .' "$wgconf" 2>/dev/null; }
+
 # Remembers which keys were saved, as a checksum and not the keys themselves.
 keys_saved=$HOME/.config/claude-term/keys-saved
 keys_checksum() { cat "$wgconf" "$sshkey" | sha256sum; }
@@ -233,6 +238,14 @@ note_name() {
 # True when a person is at a terminal. Claude isn't, so it never sees the keys.
 at_terminal() { [ -t 0 ] && [ -t 1 ]; }
 
+# Throws away whatever is still being pasted, until half a second goes by with
+# nothing new. Anything left would go to the shell as commands once this script
+# ends, which would show the keys and save them in its history.
+drop_paste() { stty -echo -icanon min 0 time 5; cat >/dev/null; }
+
+# Drops the rest of the paste, then puts the terminal back how it was.
+end_paste() { drop_paste; stty "$tty"; rm -rf "$tmp"; trap - INT TERM HUP; }
+
 # Asks for the note and puts both files back. It returns 1 if it was skipped or
 # the note wasn't right, and nothing is written unless both keys are good.
 restore_keys() {
@@ -245,35 +258,34 @@ restore_keys() {
     echo "    Secure Note -- Claude Term Laptop"
     echo
     echo "Paste the whole note here and press Enter. It won't show as you paste."
-    echo "For a device that never had keys, just press Enter."
+    echo "For a device that never had keys, type skip and press Enter."
 
     # stty -echo hides the paste, and the trap brings typing back on Ctrl+C.
-    tmp=$(mktemp -d)
-    trap 'stty echo; rm -rf "$tmp"; exit 1' INT TERM
+    tmp=$(mktemp -d) tty=$(stty -g)
+    trap 'end_paste; exit 1' INT TERM HUP
     stty -echo
 
     # Lines go to the WireGuard file until the ssh key begins, and it stops
-    # where the ssh key ends. An empty first line means skip.
+    # where the ssh key ends. Blank lines before it are ignored.
     part=wg0.conf first=1
     while IFS= read -r line; do
         line=$(printf '%s' "$line" | tr -d '\r')
-        [ -n "$first" ] && [ -z "$line" ] && break
+        if [ -n "$first" ]; then
+            case $line in "") continue ;; skip) break ;; esac
+        fi
         first=
         case $line in *"BEGIN OPENSSH PRIVATE KEY"*) part=id_ed25519 ;; esac
         printf '%s\n' "$line" >> "$tmp/$part"
         case $line in *"END OPENSSH PRIVATE KEY"*) break ;; esac
     done
-    stty echo
-    trap - INT TERM
-
-    if [ -n "$first" ]; then rm -rf "$tmp"; return 1; fi
+    if [ -n "$first" ]; then end_paste; return 1; fi
 
     # ssh-keygen -y only works on a whole, valid key.
     chmod 600 "$tmp"/*
-    if ! grep -q '^PrivateKey = ' "$tmp/wg0.conf" 2>/dev/null ||
+    if ! grep -q '^PrivateKey = .' "$tmp/wg0.conf" 2>/dev/null ||
         ! ssh-keygen -y -P "" -f "$tmp/id_ed25519" >/dev/null 2>&1; then
         echo "That note didn't have both keys in it, so nothing was changed."
-        rm -rf "$tmp"
+        end_paste
         return 1
     fi
 
@@ -282,13 +294,20 @@ restore_keys() {
     install -m 600 --backup=simple --suffix=.before-client "$tmp/wg0.conf" "$wgconf"
     install -m 600 --backup=simple --suffix=.before-client "$tmp/id_ed25519" "$sshkey"
     ssh-keygen -y -f "$sshkey" > "$sshkey.pub"
-    rm -rf "$tmp"
+    end_paste
     mark_saved
     echo "Restored the keys for $(note_name)."
 }
 
+# Clears the screen and its scrollback, so the keys don't stay on it.
+clear_screen() { printf '\033[H\033[2J\033[3J'; }
+
 # Shows the note to save and waits until it has been.
 save_keys() {
+    if ! has_wgconf || [ ! -f "$sshkey" ]; then
+        echo "        there aren't two keys to save yet"
+        return 1
+    fi
     if ! at_terminal; then
         echo "        run setup.sh yourself in a terminal, not through Claude"
         return 1
@@ -300,22 +319,23 @@ save_keys() {
     echo
     echo "If that note exists, replace what's in it. Press Enter to show the keys."
     read -r answer
+    trap 'clear_screen; exit 1' INT TERM HUP
     echo "-------- copy everything below this line --------"
     cat "$wgconf" "$sshkey"
     echo "-------- copy everything above this line --------"
     echo
     printf 'Type saved once it is in Bitwarden: '
     read -r answer
-    # Clears the screen and its scrollback, so the keys don't stay on it.
-    printf '\033[H\033[2J\033[3J'
+    clear_screen
+    trap - INT TERM HUP
     [ "$answer" = saved ] && mark_saved
 }
 
 # A fresh install has no keys, so ask for them. The three first run values mean
 # it's a new device, which gets new keys further down instead.
 if [ -z "$check_only" ] && [ -z "$addr" ] && at_terminal &&
-    { [ ! -f "$sshkey" ] || { [ ! -f "$wgconf" ] && ! sudo -n test -f /etc/wireguard/wg0.conf; }; }; then
-    if ! restore_keys && [ ! -f "$wgconf" ] && ! sudo -n test -f /etc/wireguard/wg0.conf; then
+    { [ ! -f "$sshkey" ] || { ! has_wgconf && ! sudo -n test -f /etc/wireguard/wg0.conf; }; }; then
+    if ! restore_keys && ! has_wgconf && ! sudo -n test -f /etc/wireguard/wg0.conf; then
         echo "Stopping here. Run setup.sh again to paste the note, or for a new device:"
         echo "  client/setup.sh <its wg address> <vps endpoint ip> <vps wg public key>"
         exit 1
@@ -354,22 +374,23 @@ EOF
 if sudo -n test -f /etc/wireguard/wg0.conf; then
     # 1. /etc/wireguard has one, so copy it if home doesn't.
     step "the WireGuard config is in home"
-    check '[ -f "$wgconf" ]'
+    check 'has_wgconf'
     fix '(umask 077 && mkdir -p ~/.config/wireguard && sudo -n cat /etc/wireguard/wg0.conf > "$wgconf")'
 elif [ -n "$addr" ]; then
-    # 2. A first run with the three values, so make one with new keys.
+    # 2. A first run with the three values, so make one with new keys. Without
+    # wg installed they'd come out empty.
     step "there's a WireGuard config"
-    check '[ -f "$wgconf" ]'
-    fix '(umask 077 && mkdir -p ~/.config/wireguard && new_wgconf > "$wgconf")'
+    check 'has_wgconf'
+    fix 'command -v wg >/dev/null && (umask 077 && mkdir -p ~/.config/wireguard && new_wgconf > "$wgconf")'
 else
     # 3. Neither, so home has to have it already, like after a phone restore.
     step "there's a WireGuard config"
-    check '[ -f "$wgconf" ]'
+    check 'has_wgconf'
     by_hand "Run setup.sh in a terminal and paste this device's note from Bitwarden"
 fi
 
 # With a config in home, put it in place and start the tunnel.
-if [ -f "$wgconf" ]; then
+if has_wgconf; then
     # Copy it to where WireGuard looks. try-restart only restarts the tunnel if
     # it was already up.
     step "/etc/wireguard has the config from home"
@@ -401,12 +422,18 @@ step "ssh knows the vps host"
 check 'grep "^Host vps$" ~/.ssh/config'
 fix 'cat client/files/ssh_config >> ~/.ssh/config && chmod 600 ~/.ssh/config'
 
-# A new device can't connect until the VPS has its keys, so a run by hand prints
+# Without this ssh hangs for minutes when the VPS is down. Devices set up before
+# it was in files/ssh_config get the line added.
+step "ssh gives up on the vps after 8 seconds"
+check 'ssh -G vps | grep "^connecttimeout 8$"'
+fix 'sed -i "/^Host vps$/a\  ConnectTimeout 8" ~/.ssh/config'
+
+# A new device can't connect until the VPS has its keys, so a first run prints
 # them. The preshared key is a secret, so it's only shown at a terminal.
 step "ssh vps works"
 check 'timeout 15 ssh -o BatchMode=yes -o ConnectTimeout=8 vps true'
-by_hand "A new device needs its keys added on the VPS"
-if [ -z "$passed" ] && [ -z "$check_only" ] && at_terminal; then
+by_hand "The VPS or the tunnel may be down, see ~/README.md. A new device needs its keys added on the VPS"
+if [ -z "$passed" ] && [ -z "$check_only" ] && [ -n "$addr" ] && at_terminal; then
     echo "  wireguard peer: $(sed -n 's/^PrivateKey = //p' "$wgconf" | wg pubkey)"
     echo "  preshared key:  $(sed -n 's/^PresharedKey = //p' "$wgconf")"
     echo "  ssh key:        $(cat ~/.ssh/id_ed25519.pub)"
@@ -483,10 +510,13 @@ fix 'rm -rf "$nvim_tree" &&
 # that are only on this device are kept.
 # ============================================================================
 
+# Prints a JSON file, or an empty object when it's missing or empty.
+json() { if [ -s "$1" ]; then cat "$1"; else echo '{}'; fi; }
+
 # Prints this device's settings with the repo's laid over them. A list in the
 # repo's replaces the device's whole list.
 merged_settings() {
-    { cat ~/.claude/settings.json 2>/dev/null || echo '{}'; cat client/claude-settings.json; } |
+    { json ~/.claude/settings.json; cat client/claude-settings.json; } |
         jq -S -s '.[0] * .[1]'
 }
 
@@ -501,14 +531,14 @@ fix 'mkdir -p ~/.claude && merged_settings > ~/.claude/settings.json.tmp &&
 # state in, so the fix changes that one line and keeps the rest.
 step "claude opens in the agents view"
 check '[ "$(jq .defaultToAgentsView ~/.claude.json)" = true ]'
-fix '(umask 077 && { cat ~/.claude.json 2>/dev/null || echo "{}"; } |
+fix '(umask 077 && json ~/.claude.json |
      jq ".defaultToAgentsView = true" > ~/.claude.json.tmp && mv ~/.claude.json.tmp ~/.claude.json)'
 
 # Claude asks to trust home every time, since it never saves a yes there, but it
 # does keep one set by hand. Repos cloned under home still ask on their own.
 step "Claude trusts the home folder"
 check 'jq -e --arg home "$HOME" ".projects[\$home].hasTrustDialogAccepted" ~/.claude.json'
-fix '(umask 077 && { cat ~/.claude.json 2>/dev/null || echo "{}"; } |
+fix '(umask 077 && json ~/.claude.json |
      jq --arg home "$HOME" ".projects[\$home].hasTrustDialogAccepted = true" > ~/.claude.json.tmp &&
      mv ~/.claude.json.tmp ~/.claude.json)'
 
@@ -520,9 +550,9 @@ fix '(umask 077 && { cat ~/.claude.json 2>/dev/null || echo "{}"; } |
 # script is running out of it.
 # ============================================================================
 
-# The read-only copy of the vault.
+# The read-only copy of the vault. One that was cut off has no commit yet.
 step "the vault mirror is at ~/memory"
-check '[ -d ~/memory/.git ]'
+check 'git -C ~/memory rev-parse --verify HEAD'
 by_hand "Run vault-pull once ssh vps works"
 
 # Clients never commit, so an edit here is a mistake or something unfinished.

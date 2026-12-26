@@ -30,8 +30,9 @@ in between, see [docs/vault.md](docs/vault.md).
 
 Every device I work from (the phone's terminal, WSL on the desktop and laptop)
 has the same claude-term, set up by `client/setup.sh`. It gives it WireGuard,
-a `vps` ssh host, Claude Code, and two scripts: `unlock-vps` for the encrypted
-disk after a reboot and `claude-vps` for Claude Code inside the container.
+a `vps` ssh host, Claude Code, and four scripts: `unlock-vps` for the encrypted
+disk after a reboot, `claude-vps` for Claude Code inside the container, and
+`vault-pull` and `vault-push` for the vault mirror and session transcripts.
 
 ## Layout
 

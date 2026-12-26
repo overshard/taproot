@@ -48,8 +48,9 @@ local function tree_hint()
   return "  %#StHintKey#F2 %#StMid#files  %#StHintKey#F3 %#StMid#reveal"
 end
 
+-- A list and not a string, so no shell reads the folder's name as a command.
 local function git_branch()
-  local branch = vim.fn.system("git -C " .. vim.fn.expand("%:p:h") .. " rev-parse --abbrev-ref HEAD 2>/dev/null")
+  local branch = vim.fn.system({ "git", "-C", vim.fn.expand("%:p:h"), "rev-parse", "--abbrev-ref", "HEAD" })
   if vim.v.shell_error ~= 0 then return "" end
   return " " .. branch:gsub("%s+", "")
 end

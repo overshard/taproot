@@ -12,8 +12,9 @@
 
 cmd=$(jq -r '.tool_input.command // empty' 2>/dev/null)
 
-# Joins lines that end in a backslash, so splitting a command up doesn't hide it.
-cmd=$(printf '%s\n' "$cmd" | sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta')
+# Joins lines that end in a backslash or a |, so splitting a command up doesn't
+# hide it.
+cmd=$(printf '%s\n' "$cmd" | sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta' -e '/| *$/{N; s/\n/ /; ba' -e '}')
 
 # A shell, with or without a path, sudo or env in front.
 shell='((sudo|env|exec|command|nohup)( +-[^ ]+)* +)*([^ |]*/)?(ba|da|z|k)?sh'
@@ -33,6 +34,8 @@ refuse() {
 refuse "$download .*\\| *$shell$end" "this pipes a download into a shell"
 # curl ... | python3
 refuse "$download .*\\| *$interpreter *([;&|)\"']|\$)" "this pipes a download into an interpreter"
+# curl ... | python3 - --yes
+refuse "$download .*\\| *$interpreter +- " "this pipes a download into an interpreter"
 # bash <(curl ...), bash -c "$(curl ...)", eval "$(curl ...)", . <(curl ...)
 refuse "(^|[^A-Za-z0-9_.-])($shell( +-[a-z]+)*|eval|source|\\.) +[\"']?(<\\(|\\\$\\(|\`) *$download " "this runs a download as a script"
 # base64 -d | bash, which hides what's being run

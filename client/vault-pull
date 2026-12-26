@@ -1,23 +1,36 @@
 #!/bin/sh
-# Brings the read-only vault mirror up to date from the VPS, cloning it the
+# Brings the read-only vault mirror up to date from the VPS, or makes it the
 # first time. vault-upload-pack on the VPS only serves fetches, so this mirror
-# can never push. From the SessionStart hook it's quiet and on a short timeout,
-# so a client that can't reach the VPS keeps working from its last copy. Run
-# by hand it shows errors and takes as long as it needs, which a first clone
-# or a big day of transcripts can.
+# can never push. It always ends up exactly as the VPS has it, so a commit or an
+# edit made here is thrown away, and a first copy that was cut off is finished.
+#
+# From the SessionStart hook it's on a short timeout and only speaks up when it
+# failed, so a client that can't reach the VPS keeps working from its last copy
+# and knows how old that is. Run by hand it shows everything and takes as long as
+# it needs, which a first copy or a big day of transcripts can.
+mirror=$HOME/memory
 if [ -t 1 ]; then
-    limit=0 quiet= out=/dev/stdout
+    # --foreground lets Ctrl+C reach git.
+    limit="--foreground 0" quiet= out=/dev/stdout
 else
     limit=${VAULT_PULL_TIMEOUT:-25} quiet=-q out=/dev/null
 fi
-if [ -d "$HOME/memory/.git" ]; then
-    # git keeps --upload-pack for the clone only, so fetches need it in config.
-    git -C "$HOME/memory" config remote.origin.uploadpack vault-upload-pack
-    timeout "$limit" git -C "$HOME/memory" pull $quiet --ff-only > "$out" 2>&1
-else
-    timeout "$limit" git clone $quiet -c remote.origin.uploadpack=vault-upload-pack \
-        --upload-pack=vault-upload-pack vps:memory "$HOME/memory" > "$out" 2>&1
-fi
+
+update() {
+    [ -d "$mirror/.git" ] || git init -q "$mirror" || return
+    # A git that was killed leaves its lock behind, and none runs for 10 minutes.
+    find "$mirror/.git" -maxdepth 1 -name index.lock -mmin +10 -delete
+    # $limit is left unquoted since it can be two words.
+    timeout $limit git -C "$mirror" fetch $quiet --upload-pack=vault-upload-pack \
+        vps:memory +refs/heads/master:refs/remotes/origin/master &&
+        git -C "$mirror" reset $quiet --hard refs/remotes/origin/master
+}
+
+update > "$out" 2>&1
 status=$?
 [ -t 1 ] && exit "$status"
+if [ "$status" != 0 ]; then
+    age=$(git -C "$mirror" log -1 --format=%cr 2>/dev/null)
+    echo "vault-pull couldn't update ~/memory. Its last commit is from: ${age:-never, it has no copy yet}. Run vault-pull in a terminal to see why."
+fi
 exit 0

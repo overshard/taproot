@@ -21,10 +21,13 @@ use a terminal.
 ```sh
 git -C ~/taproot pull --ff-only
 ~/taproot/client/setup.sh
+sudo apt-get update && sudo apt-get full-upgrade
+claude update
 ```
 
-That's the whole upkeep, and it's safe to run any time since it only changes
-what's wrong. Each step in `setup.sh` is what should be true, the command that
+That's the whole upkeep. `setup.sh` doesn't update Debian, so the third line is
+what brings in security fixes. `setup.sh` itself is safe to run any time since it
+only changes what's wrong. Each step in `setup.sh` is what should be true, the command that
 tests it and the command that fixes it. It looks after a few packages,
 WireGuard, the `vps` ssh host, the dotfiles, scripts and docs linked into home,
 Claude's settings, journald and zram swap. Everything else on the system isn't
@@ -34,6 +37,10 @@ Claude runs `setup.sh --check` when a session starts here, so drift shows up
 in the session.
 
 ## A fresh WSL distro
+
+WSL distros share one network, so only one of them can run the tunnel. If an old
+one has it, turn it off there first with
+`sudo systemctl disable --now wg-quick@wg0`.
 
 From PowerShell, and pick `isaac` when it asks for a username:
 
@@ -46,12 +53,10 @@ to ask for one:
 
 ```sh
 echo "$USER ALL=(ALL) NOPASSWD: ALL" | sudo tee /etc/sudoers.d/$USER
-sudo apt-get update
+sudo apt-get update && sudo apt-get full-upgrade
 ```
 
-Then carry on with the next section. WSL distros share one network, so only one of
-them can run the tunnel. Turn it off in the old one first with
-`sudo systemctl disable --now wg-quick@wg0`.
+Then carry on with the next section.
 
 ## After a wipe or restore
 
@@ -63,13 +68,17 @@ and they're in Bitwarden in one secure note per device:
 - `Secure Note -- Claude Term Laptop`
 
 On a fresh install, clone taproot and run `setup.sh` in a terminal. It asks for
-the note, so paste the whole thing, and then run `vault-pull`.
+the note, so paste the whole thing.
 
 ```sh
-sudo apt-get install -y git
+sudo apt-get update && sudo apt-get install -y git
 git clone https://github.com/overshard/taproot ~/taproot
 ~/taproot/client/setup.sh
 ```
+
+Then close the terminal and open it again, so it finds the new commands. On WSL
+run `wsl --terminate claude-term` from Windows in between, which is also when the
+hostname changes. Then run `vault-pull`.
 
 An Android update can wipe the phone's terminal, and its restore only brings
 back home. The keys are in home, so then `setup.sh` is all it needs and it
@@ -80,14 +89,14 @@ won't ask.
 On a bare Debian 13, either WSL or the Pixel's Linux terminal:
 
 ```sh
-sudo apt-get install -y git
+sudo apt-get update && sudo apt-get install -y git
 git clone https://github.com/overshard/taproot ~/taproot
 ~/taproot/client/setup.sh <this device's wg address> <vps endpoint ip> <vps wg public key>
 ```
 
 It prints the public keys and the preshared key that go on the VPS, and it shows
-the note to save in Bitwarden and what to name it. Then `vault-pull` and it's
-done.
+the note to save in Bitwarden and what to name it. Then open the
+terminal again like above, run `vault-pull` and it's done.
 
 ## How it's laid out
 
@@ -104,8 +113,8 @@ done.
 
 ## If something's off
 
-- `ssh vps` hangs: the tunnel is down, `sudo systemctl restart wg-quick@wg0`.
-- `unlock-vps` says it's already active: nothing to do.
+- `ssh vps` times out: the VPS or the tunnel is down. For the tunnel, `sudo systemctl restart wg-quick@wg0`.
+- `unlock-vps` only says `active`: it's unlocked and Docker is up.
 - On WSL, systemd has to be on, `systemd=true` under `[boot]` in
   `/etc/wsl.conf` and then `wsl --shutdown` from Windows.
 - Recommends are off and Debian's kernel is pinned away, since WSL and the
