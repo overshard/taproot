@@ -1,0 +1,8 @@
+{
+  "npmCommand": ["bun"],
+  "enableAnalytics": false,
+  "enableInstallTelemetry": false,
+  "defaultThinkingLevel": "xhigh",
+  "defaultProvider": "strata",
+  "defaultModel": "qwen4-35b-a3b-custom-qwen4-heretic"
+}

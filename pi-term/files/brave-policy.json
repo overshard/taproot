@@ -1,0 +1,15 @@
+{
+  "BraveAIChatEnabled": false,
+  "BraveWalletDisabled": true,
+  "BraveRewardsDisabled": true,
+  "BraveTalkDisabled": true,
+  "BraveVPNDisabled": true,
+  "BraveNewsDisabled": true,
+  "BraveP3AEnabled": false,
+  "BraveStatsPingEnabled": false,
+  "BraveWebDiscoveryEnabled": false,
+  "GenAILocalFoundationalModelSettings": 1,
+  "DevToolsGenAiSettings": 1,
+  "DefaultBrowserSettingEnabled": false,
+  "TorDisabled": true
+}

@@ -1,0 +1,17 @@
+# Every big or outside file pi-term needs, as sha256, name and where to get it.
+# setup.sh keeps them in /opt/pi-term and downloads what's missing. pi-term backup
+# keeps a copy in D:\pi-term. To update one, change all three parts.
+40c7bdd2fd62becb73f69e1a2b921892047deff976376091ceba6419f8064e01 models/Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-IQ4_XS-00001-of-00002.gguf https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF/resolve/a31d2884817f3a887bf3df014d9ac4106a287b18/Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-IQ4_XS-00001-of-00002.gguf
+419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4 models/Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-IQ4_XS-00002-of-00002.gguf https://huggingface.co/OS-Software/Qwen4-35B-A3B-Uncensored-Heretic-v3-GGUF/resolve/a31d2884817f3a887bf3df014d9ac4106a287b18/Qwen4-35B-A3B-Uncensored-Heretic-v3-UD-IQ4_XS-00002-of-00002.gguf
+78dcd25f3263436f9af8b0cd19734859097610f586d0557b7b489f56e74a61dc strata/install.sh https://github.com/Niko1221/Strata/releases/download/v0.2.41/install.sh
+9101b139ce156de867b4cac9963b75863430de5efa201be72b9abdcd8da76169 strata/install-manifest.txt https://github.com/Niko1221/Strata/releases/download/v0.2.41/install-manifest.txt
+98edaf5c11811150a68f514e9e3f1c483293910fc398eacafd1fce26c66cbdc0 strata/strata-feed.json https://github.com/Niko1221/Strata/releases/download/v0.2.41/strata-feed.json
+6189bb09ee3f1975dea482461a3d7db2c92032e9def39386dd1e07fe5d975c3e strata/strata-feed.json.sig https://github.com/Niko1221/Strata/releases/download/v0.2.41/strata-feed.json.sig
+eb37a1659b203476f105cb4e023d47969affa92e31d10fe1b9c85b37beecaf59 strata/strata-control-0.1.93-linux-x86_64.tar.gz https://github.com/Niko1221/Strata/releases/download/v0.2.41/strata-control-0.1.93-linux-x86_64.tar.gz
+a4de69ba108345c4f9e94e64a57c5cdb9b3398dd35b28ceb4e01708d248e4ea2 strata/strata-q4-lite-0.1.93-linux-x86_64-cuda-cuda13.tar.gz https://github.com/Niko1221/Strata/releases/download/v0.2.41/strata-q4-lite-0.1.93-linux-x86_64-cuda-cuda13.tar.gz
+bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c tools/bun-linux-x64.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
+5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9 tools/uv-x86_64-unknown-linux-gnu.tar.gz https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz
+c85e85aa3d1783ffaa649ee8dbbc22af7f87192d304602d37e3018226b394788 tools/brave-browser-archive-keyring.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+# Strata makes these two itself from a bigger download, so they have no address.
+af02d7e35c0f6f48124096cd695a823e15ae10e3c3770e63493dc8475ab946c3 dflash2/qwen4-35b-a3b-dflash2.q4_0-selq4.pack -
+b1e1d3a7a9e4bf862dcd5923ce661fb59bbd07907e594df5cf86a62ac235cb91 dflash2/draft_vocab.bin -

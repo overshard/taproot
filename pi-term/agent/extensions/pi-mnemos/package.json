@@ -1,0 +1,8 @@
+{
+  "name": "pi-mnemos",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test"
+  }
+}

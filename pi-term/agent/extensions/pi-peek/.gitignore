@@ -1,0 +1,4 @@
+node_modules/
+state.json
+registry.json*
+test/.ext-instance-*.ts

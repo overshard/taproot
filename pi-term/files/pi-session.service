@@ -1,0 +1,31 @@
+# Strata and pi in one tmux session, all as the pi user. start-pi starts it and
+# stop-pi stops it. A + in front of a command runs it as root.
+[Unit]
+Description=Strata and pi
+Requires=pi-firewall.service
+After=pi-firewall.service
+
+[Service]
+Type=forking
+User=pi
+WorkingDirectory=/home/pi
+RuntimeDirectory=pi-session
+Environment=HOME=/home/pi SHELL=/bin/bash LANG=C.UTF-8 COLORTERM=truecolor
+Environment=PATH=/home/pi/.local/bin:/home/pi/.bun/bin:/usr/local/bin:/usr/bin:/bin:/usr/lib/wsl/lib
+Environment=PI_TELEMETRY=0 PI_SKIP_VERSION_CHECK=1
+
+# 16.27GB of 2MB pages hold the experts. Without them it runs at about 60%
+# speed. The kernel is shared by every WSL distro, so they're given back after.
+ExecStartPre=+/bin/sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; echo 8330 > /proc/sys/vm/nr_hugepages'
+ExecStart=/usr/local/lib/pi-term/session
+ExecStop=-/home/pi/.local/bin/strata launch --stop --preset qwen4-heretic
+ExecStopPost=+/bin/sh -c 'echo 0 > /proc/sys/vm/nr_hugepages; sync; echo 3 > /proc/sys/vm/drop_caches'
+TimeoutStopSec=45
+LimitMEMLOCK=infinity
+# Keeps the model file's cache from taking the RAM Windows needs.
+MemoryHigh=10G
+
+# sudo and su do nothing in here, even with a password, and /mnt/wsl is the one
+# folder every distro shares.
+NoNewPrivileges=yes
+ReadOnlyPaths=/mnt/wsl

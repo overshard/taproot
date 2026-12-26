@@ -1,0 +1,33 @@
+#!/bin/sh
+#
+# start-pi
+#
+# Starts Strata and pi as the pi user, or goes back to them if they're running.
+# Ctrl+b d leaves them running, and stop-pi stops them.
+
+if ! systemctl is-active -q pi-session; then
+    # The one check that matters most: nothing starts if pi could reach the VPS.
+    sudo -n systemctl restart pi-firewall
+    if ! sudo -n nft list table inet pi_term 2>/dev/null | grep -q 'skuid != 1500' ||
+        sudo -n -u pi timeout 3 bash -c '</dev/tcp/10.77.0.1/22' 2>/dev/null; then
+        echo "The firewall isn't keeping pi off the VPS, so nothing was started. Run ~/taproot/pi-term/setup.sh" >&2
+        exit 1
+    fi
+
+    echo "Starting Strata and pi..."
+    sudo -n systemctl start pi-session || { systemctl status --no-pager pi-session; exit 1; }
+
+    pages=$(cat /proc/sys/vm/nr_hugepages)
+    if [ "$pages" -lt 8330 ]; then
+        echo "Only $pages of 8330 large pages were free, so this will be slow. Run stop-pi, then wsl --shutdown from Windows."
+        sleep 5
+    fi
+
+    # Loading leaves the model file in the file cache, which Windows wants back.
+    sudo -n systemd-run --quiet --collect --unit=pi-settle -p RuntimeMaxSec=600 sh -c '
+        until curl -fs -m 2 -o /dev/null http://127.0.0.1:8082/health; do sleep 2; done
+        sync; echo 3 > /proc/sys/vm/drop_caches' 2>/dev/null
+fi
+
+cd /
+exec sudo -n -u pi env HOME=/home/pi tmux -S /run/pi-session/tmux attach -t pi

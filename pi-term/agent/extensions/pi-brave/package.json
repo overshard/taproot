@@ -1,0 +1,6 @@
+{
+  "name": "pi-brave",
+  "type": "module",
+  "pi": { "extensions": ["./index.ts"] },
+  "dependencies": { "playwright-core": "^1.49.0" }
+}

@@ -1,0 +1,273 @@
+#!/bin/sh
+#
+# pi-term
+#
+# Looks after the pi-term distro from claude-term on the desktop.
+#
+#   pi-term                    open it, the same as wsl -d pi-term
+#   pi-term backup             save the memories and big files to D:\pi-term
+#   pi-term restore [date]     put the big files back, and the memories if it has
+#                              none. With a date, replace its memories with that copy
+#   pi-term build              make it from nothing, with the backup if there is one
+#   pi-term rebuild            back up, delete it and build it again
+#   pi-term diff               show what pi changed in its extensions and AGENTS.md
+#   pi-term pull               copy those changes into this taproot worktree
+#
+# What comes out of it was written by a local AI, so it's only ever copied and
+# read here and never run.
+
+set -u
+
+distro=pi-term
+wsl=/mnt/c/Windows/System32/wsl.exe
+backup=/mnt/d/pi-term
+here=$(dirname "$(readlink -f "$0")")
+tmp=$(mktemp -d) || exit 1
+trap 'rm -rf "${tmp:?}"' EXIT
+trap 'exit 1' INT TERM HUP
+
+say() { echo "pi-term: $*"; }
+die() { say "$*" >&2; exit 1; }
+
+[ -x $wsl ] && [ -d /mnt/d ] || die "this only works in claude-term on the desktop"
+
+# Runs a command in the distro as a user, with no shell of its own in between.
+as() { user=$1; shift; $wsl -d $distro -u "$user" --cd / -e "$@"; }
+
+# wsl.exe writes UTF-16, so the empty bytes come out.
+listed() { $wsl -l -q | tr -d '\0\r' | grep -qx $distro; }
+must_exist() { listed || die "there's no distro named $distro, run pi-term build"; }
+
+# The pinned files, without the comments.
+pins() { grep -v '^#' "$here/pins"; }
+good() { echo "$1  $2" | sha256sum -c --status; }
+
+# Hashing 32GB takes minutes, so a file that was checked is remembered by its
+# size and time.
+known_good() {
+    [ -f "$2" ] || return 1
+    mark="$1 $(stat -c '%s %Y' "$2")"
+    [ "$(cat "$2.ok" 2>/dev/null)" = "$mark" ] && return 0
+    good "$1" "$2" && echo "$mark" > "$2.ok"
+}
+
+# The Windows user's folder, for a second copy on another drive.
+windows_home() {
+    home=$(cd /mnt/c && /mnt/c/Windows/System32/cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')
+    wslpath "$home"
+}
+
+
+# ============================================================================
+# BACKUP
+# ============================================================================
+
+# The newest copy of the memories.
+latest() { ls -1d "$backup"/memories/20* 2>/dev/null | grep -v '\.part$' | tail -1; }
+
+# The search index is left out, since pi-mnemos makes it again from the rest.
+backup_memories() {
+    mkdir -p "$tmp/new"
+    as pi sh -c 'cd ~/.pi/agent/mnemos 2>/dev/null && find . -type f ! -name "index.sqlite*" -print0 | tar cf - --null -T -' </dev/null > "$tmp/memories.tar"
+    if [ -s "$tmp/memories.tar" ]; then
+        tar xf "$tmp/memories.tar" -C "$tmp/new" --no-same-owner --no-same-permissions || die "the memories didn't come out whole"
+    fi
+    # An empty store must never count as the newest copy.
+    if ! grep -qs '^- ' "$tmp/new/MEMORY.md" && [ -z "$(ls -A "$tmp/new/daily" 2>/dev/null)" ]; then
+        say "it has no memories yet, so there's nothing to save"
+        return
+    fi
+    last=$(latest)
+    if [ -n "$last" ] && diff -rq "$tmp/new" "$last" >/dev/null; then
+        say "the memories haven't changed since $(basename "$last")"
+        return
+    fi
+    day=$(date +%F-%H%M%S)
+    for place in "$backup/memories" "$(windows_home)/pi-term-memories"; do
+        mkdir -p "$place" && cp -r "$tmp/new" "$place/$day.part" && diff -r "$tmp/new" "$place/$day.part" &&
+            mv "$place/$day.part" "$place/$day" || die "couldn't save the memories to $place"
+    done
+    say "saved the memories as $day, on D: and C:"
+}
+
+# DFlash2 is the only one Strata makes itself. The rest is in /opt/pi-term.
+backup_files() {
+    pins > "$tmp/pins"
+    while read -r sha file _ <&3; do
+        known_good "$sha" "$backup/$file" && continue
+        case $file in
+        dflash2/*) from=/home/pi/strata-data/$file user=pi ;;
+        *) from=/opt/pi-term/$file user=isaac ;;
+        esac
+        as "$user" test -f "$from" </dev/null || { say "$file isn't in the backup or in $distro"; continue; }
+        say "saving $file"
+        mkdir -p "$(dirname "$backup/$file")"
+        as "$user" cat "$from" </dev/null > "$backup/$file.part"
+        if good "$sha" "$backup/$file.part"; then
+            mv "$backup/$file.part" "$backup/$file" && known_good "$sha" "$backup/$file"
+        else
+            rm -f "${backup:?}/${file:?}.part"
+            say "$file didn't match its checksum, so it wasn't saved"
+        fi
+    done 3< "$tmp/pins"
+}
+
+do_backup() {
+    must_exist
+    mkdir -p "$backup"
+    backup_memories
+    backup_files
+}
+
+
+# ============================================================================
+# RESTORE
+# ============================================================================
+
+# setup.sh checks these again and downloads any that are missing.
+restore_files() {
+    pins > "$tmp/pins"
+    while read -r sha file _ <&3; do
+        as isaac test -f "/opt/pi-term/$file" </dev/null && continue
+        if ! known_good "$sha" "$backup/$file"; then
+            say "no good copy of $file on D:, so setup.sh will get it"
+            continue
+        fi
+        say "restoring $file"
+        as isaac sh -c "mkdir -p '/opt/pi-term/$(dirname "$file")' && cat > '/opt/pi-term/$file.new' && mv '/opt/pi-term/$file.new' '/opt/pi-term/$file'" < "$backup/$file" ||
+            die "couldn't restore $file"
+    done 3< "$tmp/pins"
+}
+
+# Leaves memories that are already there alone, unless a date was asked for. The
+# ones it replaces are saved first.
+restore_memories() {
+    from=$(latest)
+    if [ -n "${1:-}" ]; then
+        from=$backup/memories/$1
+        [ -d "$from" ] || die "there's no copy named $1, there's: $(ls "$backup/memories" 2>/dev/null | tr '\n' ' ')"
+        backup_memories
+    elif as pi sh -c 'grep -qs "^- " ~/.pi/agent/mnemos/MEMORY.md' </dev/null; then
+        say "it has memories already, so those were left alone"
+        return
+    fi
+    [ -n "$from" ] || { say "there are no saved memories, so it starts with none"; return; }
+    tar cf - -C "$from" . | as pi sh -c 'umask 022; cd ~/.pi/agent || exit 1
+        rm -rf ./mnemos.new && mkdir mnemos.new && tar xf - -C mnemos.new --no-same-permissions &&
+        rm -rf ./mnemos && mv mnemos.new mnemos' || die "couldn't restore the memories"
+    say "restored the memories from $(basename "$from")"
+}
+
+
+# ============================================================================
+# BUILD
+# ============================================================================
+
+do_build() {
+    ! listed || die "$distro is already there. Use pi-term rebuild to replace it"
+
+    say "installing Debian"
+    $wsl --install Debian --name $distro --no-launch | tr -d '\0'
+    listed || die "Debian didn't install"
+
+    # wsl.conf goes in before anything else runs, and isaac is like claude-term's.
+    as root sh -c 'cat > /etc/wsl.conf' < "$here/files/wsl.conf" || die "couldn't write wsl.conf"
+    as root sh -c 'set -e
+        id isaac >/dev/null 2>&1 || useradd -u 1000 -U -m -s /bin/bash isaac
+        export DEBIAN_FRONTEND=noninteractive
+        apt-get update -qq && apt-get full-upgrade -y -qq && apt-get install -y -qq --no-install-recommends git sudo ca-certificates
+        echo "isaac ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/isaac && chmod 440 /etc/sudoers.d/isaac
+        install -d -o isaac -g isaac /opt/pi-term' </dev/null || die "couldn't set up Debian"
+    $wsl --terminate $distro >/dev/null
+
+    # taproot comes from here and not GitHub, so it's the version in front of you.
+    say "copying taproot over"
+    git -C "$here" bundle create -q "$tmp/taproot" HEAD || die "couldn't pack taproot"
+    as isaac sh -c 'set -e; cd ~; cat > .taproot.bundle; git init -q -b main taproot; cd taproot
+        git fetch -q ../.taproot.bundle HEAD; git reset -q --hard FETCH_HEAD; rm ../.taproot.bundle
+        git remote add origin https://github.com/overshard/taproot' < "$tmp/taproot" || die "couldn't copy taproot"
+
+    restore_files
+    as isaac /home/isaac/taproot/pi-term/setup.sh || die "setup.sh had trouble, run it again inside $distro"
+    restore_memories
+    say "built. Open it with wsl -d $distro and type start-pi"
+}
+
+do_rebuild() {
+    [ -t 0 ] && [ -t 1 ] || die "run this yourself in a terminal, since it deletes the distro"
+    if listed; then
+        if ! ( do_backup ); then
+            [ -n "$(latest)" ] || die "the backup failed and there's no older one, so nothing was changed"
+            printf 'The backup failed. Type old to go on with the memories from %s: ' "$(basename "$(latest)")"
+            read -r answer
+            [ "$answer" = old ] || die "nothing was changed"
+        fi
+        [ -z "$(show_diff)" ] || say "pi has changes that aren't in taproot. Run pi-term diff and pull first, or they're gone"
+        pins > "$tmp/pins"
+        while read -r sha file _ <&3; do
+            known_good "$sha" "$backup/$file" || say "$file isn't on D:, so it'll be downloaded"
+        done 3< "$tmp/pins"
+        say "this deletes the $distro distro and everything in it, chats too."
+        printf 'Type %s to go on: ' $distro
+        read -r answer
+        [ "$answer" = $distro ] || die "nothing was changed"
+        $wsl --unregister $distro | tr -d '\0'
+    fi
+    do_build
+}
+
+
+# ============================================================================
+# PI'S CHANGES
+#
+# The same files setup.sh compares, and never links.
+# ============================================================================
+
+fetch_agent() {
+    as pi sh -c 'cd ~/.pi/agent && find AGENTS.md extensions \( -name node_modules -o -name profile -o -name shots -o -name .git -o -name .peek-staging \) -prune \
+        -o -type f ! -name state.json ! -name "registry.json*" ! -name ".ext-instance-*" -print0 | tar cf - --null -T -' </dev/null > "$tmp/agent.tar"
+    mkdir -p "$tmp/pi" "$tmp/taproot"
+    tar xf "$tmp/agent.tar" -C "$tmp/pi" --no-same-owner --no-same-permissions || die "couldn't read pi's files"
+    cp -r "$1/agent/AGENTS.md" "$1/agent/extensions" "$tmp/taproot/"
+}
+
+# Escape characters come out, so nothing in a file can play tricks on a terminal.
+show_diff() {
+    fetch_agent "$here"
+    (cd "$tmp" && git --no-pager diff --no-index --no-color --no-ext-diff taproot pi | tr -d '\033')
+}
+
+do_pull() {
+    top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -d "$top/pi-term/agent" ] || die "run this from a taproot worktree"
+    [ "$(git rev-parse --absolute-git-dir)" != "$(realpath "$(git rev-parse --git-common-dir)")" ] || die "run this from a worktree and not the main checkout"
+    [ -z "$(git -C "$top" status --porcelain pi-term/agent)" ] || die "pi-term/agent has changes that aren't committed"
+    fetch_agent "$top/pi-term"
+    [ -f "$tmp/pi/AGENTS.md" ] && [ -d "$tmp/pi/extensions" ] || die "pi's AGENTS.md or extensions are missing, so nothing was copied"
+    # git has every file this removes, since nothing there was uncommitted.
+    git -C "$top" rm -rq --cached pi-term/agent/AGENTS.md pi-term/agent/extensions
+    rm -rf "${top:?}/pi-term/agent/AGENTS.md" "${top:?}/pi-term/agent/extensions"
+    cp -r "$tmp/pi/AGENTS.md" "$tmp/pi/extensions" "$top/pi-term/agent/"
+    git -C "$top" add pi-term/agent
+    # Tells setup.sh that these were taken, so it can put the reviewed ones back.
+    (cd "$tmp/pi" && find AGENTS.md extensions -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum) |
+        as root sh -c 'cat > /etc/pi-term/installed'
+    git -C "$top" status --short pi-term/agent
+    say "review these before committing. Then update taproot in $distro and run setup.sh there"
+}
+
+
+case "${1:-}" in
+"") must_exist; rmdir "$tmp"; exec $wsl -d $distro --cd '~' ;;
+backup) do_backup ;;
+# For the hook in Claude's settings, so it's once a day and quiet.
+backup-daily)
+    listed || exit 0
+    [ "$(cat ~/.cache/pi-term-backup 2>/dev/null)" = "$(date +%F)" ] && exit 0
+    do_backup >/dev/null && mkdir -p ~/.cache && date +%F > ~/.cache/pi-term-backup ;;
+restore) must_exist; [ -n "${2:-}" ] || restore_files; restore_memories "${2:-}" ;;
+build) do_build ;;
+rebuild) do_rebuild ;;
+diff) must_exist; show_diff ;;
+pull) must_exist; do_pull ;;
+*) sed -n '/^#   pi-term/,/^#$/s/^#   //p' "$0"; exit 2 ;;
+esac
