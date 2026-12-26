@@ -186,10 +186,10 @@ do_build() {
 
     # taproot comes from here and not GitHub, so it's the version in front of you.
     say "copying taproot over"
-    git -C "$here" bundle create -q "$tmp/taproot" HEAD || die "couldn't pack taproot"
+    git -C "$here" bundle create -q "$tmp/taproot.bundle" HEAD || die "couldn't pack taproot"
     as isaac sh -c 'set -e; cd ~; cat > .taproot.bundle; git init -q -b main taproot; cd taproot
         git fetch -q ../.taproot.bundle HEAD; git reset -q --hard FETCH_HEAD; rm ../.taproot.bundle
-        git remote add origin https://github.com/overshard/taproot' < "$tmp/taproot" || die "couldn't copy taproot"
+        git remote add origin https://github.com/overshard/taproot' < "$tmp/taproot.bundle" || die "couldn't copy taproot"
 
     restore_files
     as isaac /home/isaac/taproot/pi-term/setup.sh || die "setup.sh had trouble, run it again inside $distro"
