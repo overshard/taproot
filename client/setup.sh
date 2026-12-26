@@ -423,12 +423,10 @@ step "~/README.md links to taproot"
 check '[ ~/README.md -ef client/README.md ]'
 fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/client/README.md" ~/README.md'
 
-# These live in the vault mirror, so an edit on the VPS reaches every device.
-for file in CLAUDE.md AGENTS.md; do
-    step "~/$file links to the vault"
-    check '[ "$(readlink ~/$file)" = memory/client.md ]'
-    fix 'ln -sfn --backup=simple --suffix=.before-client memory/client.md ~/$file'
-done
+# This lives in the vault mirror, so an edit on the VPS reaches every device.
+step "~/CLAUDE.md links to the vault"
+check '[ "$(readlink ~/CLAUDE.md)" = memory/client.md ]'
+fix 'ln -sfn --backup=simple --suffix=.before-client memory/client.md ~/CLAUDE.md'
 
 
 # ============================================================================

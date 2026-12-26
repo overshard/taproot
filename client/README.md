@@ -99,7 +99,7 @@ done.
 - `~/memory` is a read-only copy of the vault. Only the VPS writes to it.
 - `vault-push` runs when a Claude session here compacts or ends, and sends its
   transcript to the VPS to be journaled.
-- `~/CLAUDE.md` and `~/AGENTS.md` link to `~/memory/client.md`, the scripts in
+- `~/CLAUDE.md` links to `~/memory/client.md`, the scripts in
   `~/.local/bin` and this README link into `~/taproot/client`.
 
 ## If something's off
