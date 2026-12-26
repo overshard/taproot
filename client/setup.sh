@@ -485,6 +485,14 @@ check '[ "$(jq .defaultToAgentsView ~/.claude.json)" = true ]'
 fix '(umask 077 && { cat ~/.claude.json 2>/dev/null || echo "{}"; } |
      jq ".defaultToAgentsView = true" > ~/.claude.json.tmp && mv ~/.claude.json.tmp ~/.claude.json)'
 
+# Claude asks to trust home every time, since it never saves a yes there, but it
+# does keep one set by hand. Repos cloned under home still ask on their own.
+step "Claude trusts the home folder"
+check 'jq -e --arg home "$HOME" ".projects[\$home].hasTrustDialogAccepted" ~/.claude.json'
+fix '(umask 077 && { cat ~/.claude.json 2>/dev/null || echo "{}"; } |
+     jq --arg home "$HOME" ".projects[\$home].hasTrustDialogAccepted = true" > ~/.claude.json.tmp &&
+     mv ~/.claude.json.tmp ~/.claude.json)'
+
 
 # ============================================================================
 # THE VAULT AND TAPROOT
