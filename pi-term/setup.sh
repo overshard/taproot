@@ -266,11 +266,17 @@ step "pi uses Debian's rg and fd"
 check 'as_pi "[ ~/.pi/agent/bin/rg -ef /usr/bin/rg ] && [ ~/.pi/agent/bin/fd -ef /usr/bin/fdfind ]"'
 fix 'as_pi "mkdir -p ~/.pi/agent/bin && ln -sfn /usr/bin/rg ~/.pi/agent/bin/rg && ln -sfn /usr/bin/fdfind ~/.pi/agent/bin/fd"'
 
-# Its installer checks the archive and the release's signature.
+# The same as its installer does: unpack, have Strata check that the release was
+# signed by its makers, then link it. The installer itself can't use a folder.
 strata_build=0.1.93
 step "Strata is installed"
 check 'as_pi "[ -x ~/.local/share/strata/terminal/$strata_build/bin/strata ] && [ -x ~/.local/bin/strata ]"'
-fix 'as_pi "STRATA_FEED=file://$store/strata sh $store/strata/install.sh"'
+fix 'as_pi "set -e; cd; mkdir -p .local/share/strata/terminal; cd .local/share/strata/terminal
+     rm -rf ./incoming; mkdir incoming
+     tar xzf $store/strata/strata-control-$strata_build-linux-x86_64.tar.gz -C incoming
+     ./incoming/bin/strata update --check --no-engine --feed $store/strata
+     mv incoming $strata_build; ln -sfn ~/.local/share/strata/terminal/$strata_build current
+     ln -sfn ~/.local/share/strata/terminal/current/bin/strata ~/.local/bin/strata"'
 or_stop
 
 
