@@ -26,6 +26,9 @@
   "permissions": {
     "defaultMode": "auto",
     "disableBypassPermissionsMode": "disable",
+    "allow": [
+      "EnterWorktree"
+    ],
     "deny": [
       "Read(~/.ssh/id_*)",
       "Read(~/.config/wireguard/**)",
