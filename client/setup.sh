@@ -158,7 +158,7 @@ fi
 
 # To add a package to every device, add it to this list. "ii" is how dpkg marks
 # one that's fully installed.
-for package in ca-certificates curl git jq kmod neovim nftables openssh-client tmux wireguard-tools; do
+for package in ca-certificates curl git jq kmod neovim nftables openssh-client tmux unzip wireguard-tools; do
     step "$package is installed"
     check 'dpkg-query -W -f="\${db:Status-Abbrev}" $package | grep "^ii"'
     fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'
@@ -168,6 +168,18 @@ done
 step "Claude Code is installed"
 check 'command -v claude || [ -x ~/.local/bin/claude ]'
 fix 'curl -fsSL https://claude.ai/install.sh | bash'
+
+# For scripts, bun runs JavaScript and uv runs Python. Their own installers put
+# them in ~/.local/bin too, and the settings in front of bash and sh stop them
+# from adding lines to ~/.bashrc. bun's needs unzip and leaves out bunx.
+step "bun is installed"
+check '[ -x ~/.local/bin/bun ] && [ -x ~/.local/bin/bunx ]'
+fix 'curl -fsSL https://bun.sh/install | SHELL=/bin/sh BUN_INSTALL="$HOME/.local" bash &&
+     ln -sf bun ~/.local/bin/bunx'
+
+step "uv is installed"
+check '[ -x ~/.local/bin/uv ]'
+fix 'curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh'
 
 
 # ============================================================================
