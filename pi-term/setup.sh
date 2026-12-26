@@ -66,10 +66,13 @@ or_stop() { [ -n "$passed" ] || [ "$failed" = 0 ] || { echo "Stopping here."; ex
 # Puts a file from the repo somewhere only root can write.
 root_file() { sudo -n install -D -m "$1" "$2" "$3"; }
 
+# Without these Strata replaces its engine with the newest one on its own.
+strata_env="STRATA_UPDATE_FEED=/opt/pi-term/strata STRATA_UPDATE_CHECK=0 STRATA_FEED_MODELS=0"
+
 # Runs a command as pi, in its home. Everything in /home/pi is read and written
 # this way and never as isaac or root, so a link pi made can't lead them anywhere.
 as_pi() {
-    sudo -n -H -u pi env -C /home/pi SHELL=/bin/bash \
+    sudo -n -H -u pi env -C /home/pi SHELL=/bin/bash $strata_env \
         PATH=/home/pi/.local/bin:/home/pi/.bun/bin:/usr/local/bin:/usr/bin:/bin:/usr/lib/wsl/lib \
         sh -c "$1"
 }
@@ -365,7 +368,7 @@ make_preset() {
     sudo -n systemd-run --quiet --pipe --wait --collect --uid=pi --gid=pi --working-directory=/home/pi \
         -p LimitMEMLOCK=infinity -p MemoryHigh=10G -p NoNewPrivileges=yes -E HOME=/home/pi \
         -E PATH=/home/pi/.local/bin:/home/pi/.bun/bin:/usr/local/bin:/usr/bin:/bin:/usr/lib/wsl/lib \
-        sh -c 'strata launch --family qwen4-35b-a3b --model ud-iq4_xs --model-path /opt/pi-term/models \
+        env $strata_env sh -c 'strata launch --family qwen4-35b-a3b --model ud-iq4_xs --model-path /opt/pi-term/models \
             --custom-label qwen4-heretic --data-dir ~/strata-data --feed /opt/pi-term/strata \
             --context 256k --kv int8 --vision off --drafting dflash2 --access local --port 8082 \
             --api-key "$(cat ~/.config/strata/api-key)" --set expert-cache=1228 \

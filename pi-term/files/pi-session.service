@@ -13,6 +13,8 @@ RuntimeDirectory=pi-session
 Environment=HOME=/home/pi SHELL=/bin/bash LANG=C.UTF-8 COLORTERM=truecolor
 Environment=PATH=/home/pi/.local/bin:/home/pi/.bun/bin:/usr/local/bin:/usr/bin:/bin:/usr/lib/wsl/lib
 Environment=PI_TELEMETRY=0 PI_SKIP_VERSION_CHECK=1
+# Without these Strata replaces its engine with the newest one on its own.
+Environment=STRATA_UPDATE_FEED=/opt/pi-term/strata STRATA_UPDATE_CHECK=0 STRATA_FEED_MODELS=0
 
 # 16.27GB of 2MB pages hold the experts. Without them it runs at about 60%
 # speed. The kernel is shared by every WSL distro, so they're given back after.
