@@ -51,6 +51,10 @@ known_good() {
     good "$1" "$2" && echo "$mark" > "$2.ok"
 }
 
+# wsl.exe reads a file it is handed in tiny pieces, each a trip to Windows and
+# back, which is 12 times slower than this.
+big_reads() { dd if="$1" bs=4M status=none; }
+
 # The Windows user's folder, for a second copy on another drive.
 windows_home() {
     home=$(cd /mnt/c && /mnt/c/Windows/System32/cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')
@@ -102,7 +106,7 @@ backup_files() {
         as "$user" test -f "$from" </dev/null || { say "$file isn't in the backup or in $distro"; continue; }
         say "saving $file"
         mkdir -p "$(dirname "$backup/$file")"
-        as "$user" cat "$from" </dev/null > "$backup/$file.part"
+        as "$user" cat "$from" </dev/null | dd of="$backup/$file.part" obs=4M status=none
         if good "$sha" "$backup/$file.part"; then
             mv "$backup/$file.part" "$backup/$file" && known_good "$sha" "$backup/$file"
         else
@@ -134,7 +138,7 @@ restore_files() {
             continue
         fi
         say "restoring $file"
-        as isaac sh -c "mkdir -p '/opt/pi-term/$(dirname "$file")' && cat > '/opt/pi-term/$file.new' && mv '/opt/pi-term/$file.new' '/opt/pi-term/$file'" < "$backup/$file" ||
+        big_reads "$backup/$file" | as isaac sh -c "mkdir -p '/opt/pi-term/$(dirname "$file")' && cat > '/opt/pi-term/$file.new' && mv '/opt/pi-term/$file.new' '/opt/pi-term/$file'" ||
             die "couldn't restore $file"
     done 3< "$tmp/pins"
 }
