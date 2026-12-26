@@ -339,7 +339,7 @@ else
     # 3. Neither, so home has to have it already, like after a phone restore.
     step "there's a WireGuard config"
     check '[ -f "$wgconf" ]'
-    by_hand "Run setup.sh with this device's wg address, the VPS endpoint ip and its wg public key"
+    by_hand "Run setup.sh in a terminal and paste this device's note from Bitwarden"
 fi
 
 # With a config in home, put it in place and start the tunnel.
@@ -469,7 +469,7 @@ merged_settings() {
 # If laying them over changes nothing, they're already there. The fix writes a
 # temporary file first, so a failure can't leave the settings half written.
 step "Claude has the repo's settings"
-check '[ "$(merged_settings)" = "$(jq -S . ~/.claude/settings.json)" ]'
+check 'jq -e . ~/.claude/settings.json && [ "$(merged_settings)" = "$(jq -S . ~/.claude/settings.json)" ]'
 fix 'mkdir -p ~/.claude && merged_settings > ~/.claude/settings.json.tmp &&
      mv ~/.claude/settings.json.tmp ~/.claude/settings.json'
 
