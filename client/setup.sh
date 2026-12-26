@@ -535,12 +535,16 @@ fix '(umask 077 && json ~/.claude.json |
      jq ".defaultToAgentsView = true" > ~/.claude.json.tmp && mv ~/.claude.json.tmp ~/.claude.json)'
 
 # Claude asks to trust home every time, since it never saves a yes there, but it
-# does keep one set by hand. Repos cloned under home still ask on their own.
-step "Claude trusts the home folder"
-check 'jq -e --arg home "$HOME" ".projects[\$home].hasTrustDialogAccepted" ~/.claude.json'
-fix '(umask 077 && json ~/.claude.json |
-     jq --arg home "$HOME" ".projects[\$home].hasTrustDialogAccepted = true" > ~/.claude.json.tmp &&
-     mv ~/.claude.json.tmp ~/.claude.json)'
+# does keep one set by hand. It also asks once for each repo it makes a worktree
+# in, which no permission rule turns off, so this one is trusted too. Other repos
+# still ask on their own.
+for folder in "$HOME" "$repo"; do
+    step "Claude trusts $folder"
+    check 'jq -e --arg folder "$folder" ".projects[\$folder].hasTrustDialogAccepted" ~/.claude.json'
+    fix '(umask 077 && json ~/.claude.json |
+         jq --arg folder "$folder" ".projects[\$folder].hasTrustDialogAccepted = true" > ~/.claude.json.tmp &&
+         mv ~/.claude.json.tmp ~/.claude.json)'
+done
 
 
 # ============================================================================
