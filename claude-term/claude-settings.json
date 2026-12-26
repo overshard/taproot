@@ -74,8 +74,7 @@
           },
           {
             "type": "command",
-            "command": "[ ! -x \"$HOME/.local/bin/pi-term\" ] || \"$HOME/.local/bin/pi-term\" backup-daily",
-            "timeout": 600,
+            "command": "[ ! -x \"$HOME/.local/bin/pi-term\" ] || timeout 1800 \"$HOME/.local/bin/pi-term\" backup-daily",
             "async": true
           }
         ]
