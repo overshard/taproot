@@ -14,7 +14,7 @@
 
 ## Where things are
 - ~/code is for projects, and yours to use.
-- ~/.pi/agent/extensions holds pi-brave, pi-mnemos, pi-peek and pi-research. Edit them there, and put a new extension in its own folder with a package.json. Never link one in from somewhere else, since links are skipped when Isaac copies them out and it'd be lost in a rebuild.
+- ~/.pi/agent/extensions holds pi-brave, pi-math, pi-mnemos, pi-peek, pi-plan and pi-research. Edit them there, and put a new extension in its own folder with a package.json. Never link one in from somewhere else, since links are skipped when Isaac copies them out and it'd be lost in a rebuild.
 - Isaac copies extension changes and this file out for review before they go in his repo, so keep each change small and say what it does.
 - Everything else in /home/pi can be wiped by a rebuild. Only the memories, extensions and this file survive one.
 

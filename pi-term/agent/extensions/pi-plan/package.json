@@ -1,0 +1,7 @@
+{
+  "name": "pi-plan",
+  "private": true,
+  "type": "module",
+  "pi": { "extensions": ["./index.ts"] },
+  "scripts": { "test": "bun test" }
+}
