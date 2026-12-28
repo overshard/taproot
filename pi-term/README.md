@@ -11,7 +11,7 @@ In `pi-term`, logged in as `isaac`:
 
 | Command | What it does |
 |---|---|
-| `start-pi` | Starts Strata and pi, or goes back to them. `Ctrl+b d` leaves them running while a pi-term window is open |
+| `start-pi` | Starts Strata and pi, or goes back to them. `Ctrl+b 0` is Strata and `Ctrl+b 1` is pi. `Ctrl+b d` leaves them running while a pi-term window is open |
 | `stop-pi` | Stops them and frees the graphics card and RAM. Do this before gaming |
 | `~/taproot/pi-term/setup.sh --check` | See if anything has drifted |
 | `~/taproot/pi-term/setup.sh` | Fix whatever has drifted |

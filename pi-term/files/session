@@ -2,18 +2,17 @@
 #
 # session
 #
-# Runs as pi from pi-session.service, and opens tmux with Strata on the left and
-# pi on the right. Quitting either one leaves a shell in its place.
+# Runs as pi from pi-session.service, and opens tmux with Strata in window 0 and
+# pi in window 1, starting on pi. Quitting either one leaves a shell in its place.
 
 tmux="tmux -S /run/pi-session/tmux"
 
-$tmux new-session -d -s pi -c ~ -x 200 -y 50 \
+$tmux new-session -d -s pi -n strata -c ~ -x 200 -y 50 \
     'strata launch --preset qwen4-heretic; exec bash -l' || exit 1
-$tmux set-option -p -t pi @label strata
-$tmux split-window -h -t pi -c ~ '
+$tmux set-option -p -t pi:0 @label strata
+$tmux new-window -t pi:1 -n pi -c ~ '
     echo "Waiting for Strata..."
     until curl -fs -m 2 -o /dev/null http://127.0.0.1:8082/health; do sleep 2; done
     pi
     exec bash -l'
-$tmux set-option -p -t pi @label pi
-$tmux select-layout -t pi even-horizontal
+$tmux set-option -p -t pi:1 @label pi
