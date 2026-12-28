@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 const STORE = mkdtempSync(join(tmpdir(), "mnemos-test-"));
 process.env.MNEMOS_STORE_ROOT = STORE;
+process.env.PI_RESEARCH_ACTIVE_RUN = join(STORE, "active-run.json");
 
 const store = await import("../store.ts");
 const snapshot = await import("../snapshot.ts");
@@ -603,5 +604,224 @@ describe("regression: review 2026-12-25 round 3", () => {
     const r = await store.writeEntry({ text: "Lock heal probe fact", kind: "episode", target: "daily", by: "agent", sessionId: "lh0001" });
     expect(r.status).toBe("saved");
     expect(Date.now() - t0).toBeLessThan(5000); // steal, not a 15s+ wait
+  });
+});
+
+// ---------- pi-research integration (plan §6) ----------
+
+describe("pi-research: trailer ref/conf + finding kind", () => {
+  test("writeEntry ref/conf round-trip through the trailer", async () => {
+    const r = await store.writeEntry({
+      text: "Triangulated finding: EV battery fires per mile are lower than ICE",
+      kind: "finding",
+      target: "memory",
+      by: "agent",
+      sessionId: "rsch01",
+      section: "Findings",
+      ref: "/home/pi/research/2026-12-27-battery-fires",
+      conf: "high",
+    });
+    expect(r.status).toBe("saved");
+    const content = readFileSync(store.MEMORY_MD, "utf8");
+    expect(content).toContain("ref=/home/pi/research/2026-12-27-battery-fires");
+    expect(content).toContain("conf=high");
+    const line = content.split("\n").find((l) => l.includes("EV battery fires per mile"))!;
+    const t = store.parseTrailer(line);
+    expect(t?.ref).toBe("/home/pi/research/2026-12-27-battery-fires");
+    expect(t?.conf).toBe("high");
+    expect(t?.kind).toBe("finding");
+    expect(t?.src).toBe("rsch01"); // src stays the session id, not the ref
+    const findings = store.extractSection(content, "Findings");
+    expect(findings).toContain("EV battery fires per mile");
+  });
+
+  test("ref with URL query params survives the round-trip", async () => {
+    const url = "https://news.example.com/story?id=42&utm_source=test";
+    const r = await store.writeEntry({ text: "URL ref probe fact alpha", kind: "finding", target: "memory", by: "agent", sessionId: "rsch02", section: "Findings", ref: url, conf: "med" });
+    expect(r.status).toBe("saved");
+    const line = readFileSync(store.MEMORY_MD, "utf8").split("\n").find((l) => l.includes("URL ref probe fact alpha"))!;
+    const t = store.parseTrailer(line);
+    expect(t?.ref).toBe(url);
+    expect(t?.conf).toBe("med");
+  });
+
+  test("old trailers (no ref/conf) still parse", () => {
+    const old = "- legacy fact <!-- mem id=abc123 src=deadbeef ts=2026-12-25T00:00:00.000Z by=agent kind=lesson hash=abcdef12 -->";
+    const t = store.parseTrailer(old);
+    expect(t?.id).toBe("abc123");
+    expect(t?.ref).toBeUndefined();
+    expect(t?.conf).toBeUndefined();
+  });
+
+  test("invalid confidence is rejected", async () => {
+    await expect(
+      store.writeEntry({ text: "bad conf probe", kind: "finding", target: "daily", by: "agent", sessionId: "rsch03", conf: "sure" as any }),
+    ).rejects.toThrow(/invalid confidence/);
+  });
+
+  test("finding kind maps to the Findings section by default", async () => {
+    expect(store.SECTION_FOR_KIND.finding).toBe("Findings");
+    const r = await store.writeEntry({ text: "Default section finding beta", kind: "finding", target: "memory", by: "agent", sessionId: "rsch04" });
+    expect(r.status).toBe("saved");
+    expect(r.section).toBe("Findings");
+    expect(store.extractSection(readFileSync(store.MEMORY_MD, "utf8"), "Findings")).toContain("Default section finding beta");
+  });
+
+  test("snapshot injects the Findings section", async () => {
+    await store.writeEntry({ text: "Snapshot visible finding gamma", kind: "finding", target: "memory", by: "agent", sessionId: "rsch05", section: "Findings" });
+    const snap = await snapshot.buildSnapshot();
+    expect(snap.content).toContain("## Findings");
+    expect(snap.content).toContain("Snapshot visible finding gamma");
+  });
+
+  test("Findings migration is idempotent and lands before Open Loops", async () => {
+    const { writeFileSync: wf, readFileSync: rf } = await import("node:fs");
+    const backup = rf(store.MEMORY_MD, "utf8");
+    try {
+      // Old-template store: no Findings heading at all.
+      wf(store.MEMORY_MD, "# Mnemos Memory\n\nCurated memory.\n\n## Profile\n\n- pre-existing profile fact <!-- mem id=old001 src=deadbee ts=2026-12-25T00:00:00.000Z by=agent kind=preference hash=aaa11122 -->\n\n## Conventions\n\n## Decisions\n\n## Lessons\n\n## Open Loops\n");
+      await store.ensureStore();
+      await store.ensureStore(); // second call must be a no-op
+      const content = rf(store.MEMORY_MD, "utf8");
+      const headings = content.match(/^## Findings\s*$/gm) ?? [];
+      expect(headings).toHaveLength(1);
+      expect(content.indexOf("## Findings")).toBeGreaterThan(content.indexOf("## Lessons"));
+      expect(content.indexOf("## Findings")).toBeLessThan(content.indexOf("## Open Loops"));
+      // Pre-existing content survived.
+      expect(content).toContain("pre-existing profile fact");
+    } finally {
+      wf(store.MEMORY_MD, backup);
+    }
+  });
+});
+
+describe("pi-research: extractor gating during an active run", () => {
+  const WS = join(STORE, "gate-ws");
+
+  test("readActiveRunFile reads the marker, corrupt reads null", async () => {
+    expect(await extract.readActiveRunFile()).toBeNull();
+    const { writeFileSync: wf } = await import("node:fs");
+    wf(process.env.PI_RESEARCH_ACTIVE_RUN!, JSON.stringify({ sid: "gate-sess", workspace: WS, started: new Date().toISOString() }));
+    const run = await extract.readActiveRunFile();
+    expect(run?.sid).toBe("gate-sess");
+    expect(run?.workspace).toBe(WS);
+    wf(process.env.PI_RESEARCH_ACTIVE_RUN!, "not json");
+    expect(await extract.readActiveRunFile()).toBeNull();
+  });
+
+  test("judgment corpus comes from notes/ + index.json, never sources/", async () => {
+    const { mkdirSync, writeFileSync: wf } = await import("node:fs");
+    mkdirSync(join(WS, "notes"), { recursive: true });
+    mkdirSync(join(WS, "sources"), { recursive: true });
+    wf(join(WS, "notes", "001-nasa.md"), "NASA reported the lunar sample mass at 2196 grams after careful weighing. The team emphasized peer review.");
+    wf(join(WS, "index.json"), JSON.stringify({ question: "q", claims: [{ id: "c1", text: "lunar sample mass is 2196 grams", sources: [1], status: "corroborated" }] }));
+    wf(join(WS, "sources", "001-nasa.md"), "RAW CAPTURE TEXT ONLY THE SOURCE HAS: zirkonium isotope ratios tell the story of lunar magma ocean crystallization.");
+    const corpus = await extract.loadJudgmentCorpus(WS);
+    // Judgment language is in the corpus...
+    expect(extract.isJudgmentDerived(extract.tokenSet("NASA reported the lunar sample mass at 2196 grams"), corpus)).toBe(true);
+    // ...raw source language is not (it never entered the corpus).
+    expect(extract.isJudgmentDerived(extract.tokenSet("zirkonium isotope ratios tell the story of lunar magma ocean crystallization"), corpus)).toBe(false);
+  });
+
+  test("empty corpus => nothing is judgment-derived (fail-closed promotion)", async () => {
+    const corpus = await extract.loadJudgmentCorpus(join(STORE, "no-such-ws"));
+    expect(corpus.size).toBe(0);
+    expect(extract.isJudgmentDerived(extract.tokenSet("any candidate text at all"), corpus)).toBe(false);
+  });
+
+  test("triangulated marker detection", () => {
+    expect(extract.hasTriangulatedMarker("[triangulated] some finding")).toBe(true);
+    expect(extract.hasTriangulatedMarker("some finding")).toBe(false);
+  });
+});
+
+describe("bug-hunt round 1: pi-mnemos", () => {
+  test("B7: ref containing whitespace still produces a parseable trailer", async () => {
+    const r = await store.writeEntry({
+      text: "Whitespace ref probe fact delta",
+      kind: "finding",
+      target: "memory",
+      by: "agent",
+      sessionId: "bug001",
+      section: "Findings",
+      ref: "/home/pi/my research/ws two",
+      conf: "med",
+    });
+    expect(r.status).toBe("saved");
+    const line = readFileSync(store.MEMORY_MD, "utf8").split("\n").find((l) => l.includes("Whitespace ref probe fact delta"))!;
+    const t = store.parseTrailer(line);
+    expect(t).not.toBeNull(); // old behavior: null — the space broke the whole trailer match
+    expect(t?.conf).toBe("med");
+    expect(t?.ref).toContain("my");
+    expect(t?.ref).toContain("ws");
+    // The entry text must survive too.
+    expect(t?.hash).toBe(store.entryHash("Whitespace ref probe fact delta"));
+  });
+
+  test("B19: empty MEMORY.md still gets the Findings migration heading", async () => {
+    const { writeFileSync: wf, readFileSync: rf } = await import("node:fs");
+    const backup = rf(store.MEMORY_MD, "utf8");
+    try {
+      wf(store.MEMORY_MD, ""); // user cleared the store
+      await store.ensureStore();
+      const content = rf(store.MEMORY_MD, "utf8");
+      expect(content).toMatch(/^## Findings\s*$/m);
+      // And a finding write lands in it.
+      const r = await store.writeEntry({ text: "Post-empty-store finding epsilon", kind: "finding", target: "memory", by: "agent", sessionId: "bug002" });
+      expect(r.status).toBe("saved");
+      expect(store.extractSection(rf(store.MEMORY_MD, "utf8"), "Findings")).toContain("Post-empty-store finding epsilon");
+    } finally {
+      wf(store.MEMORY_MD, backup);
+    }
+  });
+
+  test("B44: memory_save accepts kind=finding in its schema", async () => {
+    const tools: Record<string, any> = {};
+    const piFake = {
+      registerTool: (t: any) => { tools[t.name] = t; },
+      registerCommand: () => {},
+      on: () => {},
+      sendUserMessage: async () => {},
+    };
+    const mod = await import("../index.ts");
+    mod.default(piFake as any);
+    const schema = JSON.stringify(tools.memory_save.parameters);
+    expect(schema).toContain("finding");
+    // End-to-end: the tool itself saves a finding.
+    const ctx = { sessionManager: { getSessionId: () => "bug003" } };
+    const res = await tools.memory_save.execute("tc1", { text: "Tool-saved finding zeta", kind: "finding", target: "memory", source: "https://example.com/x", confidence: "high" }, undefined, undefined, ctx);
+    expect(res.content[0].text).toContain("Saved");
+    const mem = readFileSync(store.MEMORY_MD, "utf8");
+    expect(mem).toContain("Tool-saved finding zeta");
+    expect(mem).toContain("ref=https://example.com/x");
+    expect(mem).toContain("conf=high");
+  });
+});
+
+describe("bug-hunt round 3: pi-mnemos", () => {
+  test("B88: active-run marker path follows PI_RESEARCH_ROOT, not just ~/research", () => {
+    const prevRoot = process.env.PI_RESEARCH_ROOT;
+    const prevActive = process.env.PI_RESEARCH_ACTIVE_RUN;
+    try {
+      delete process.env.PI_RESEARCH_ACTIVE_RUN;
+      process.env.PI_RESEARCH_ROOT = "/custom/research/root";
+      expect(extract.activeRunFilePath()).toBe("/custom/research/root/.active-run.json");
+      // Explicit override still wins.
+      process.env.PI_RESEARCH_ACTIVE_RUN = "/explicit/marker.json";
+      expect(extract.activeRunFilePath()).toBe("/explicit/marker.json");
+    } finally {
+      if (prevRoot === undefined) delete process.env.PI_RESEARCH_ROOT;
+      else process.env.PI_RESEARCH_ROOT = prevRoot;
+      if (prevActive === undefined) delete process.env.PI_RESEARCH_ACTIVE_RUN;
+      else process.env.PI_RESEARCH_ACTIVE_RUN = prevActive;
+    }
+  });
+
+  test("B91: protocol boilerplate is recognizable for extractor skipping", () => {
+    expect(extract.isProtocolBoilerplate("run bun /home/pi/code/pi-research/check-dupes.ts /home/pi/research/ws before marking corroborated")).toBe(true);
+    expect(extract.isProtocolBoilerplate("keep index.json valid as you go")).toBe(true);
+    expect(extract.isProtocolBoilerplate("corroborated findings go through /research-save")).toBe(true);
+    expect(extract.isProtocolBoilerplate("NASA reported the lunar sample mass at 2196 grams")).toBe(false);
+    expect(extract.isProtocolBoilerplate("the speed of light is exactly 299792458 m/s")).toBe(false);
   });
 });

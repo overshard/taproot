@@ -1,0 +1,7 @@
+{
+  "name": "pi-research",
+  "private": true,
+  "type": "module",
+  "pi": { "extensions": ["./index.ts"] },
+  "scripts": { "test": "bun test" }
+}

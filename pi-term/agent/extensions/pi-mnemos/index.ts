@@ -21,6 +21,7 @@ import {
   DAILY_DIR,
   MEMORY_MD,
   RECOVERY_DIR,
+  SECTIONS,
   STORE_ROOT,
   STRUCK_RE,
   allEntries,
@@ -31,10 +32,21 @@ import {
   metricsSummary,
   searchStore,
   writeEntry,
+  type Confidence,
   type Kind,
 } from "./store.ts";
 import { SNAPSHOT_CUSTOM_TYPE, buildSnapshot } from "./snapshot.ts";
-import { buildHandoff, candidatesFromText, findRepetition } from "./extract.ts";
+import {
+  buildHandoff,
+  candidatesFromText,
+  findRepetition,
+  hasTriangulatedMarker,
+  isJudgmentDerived,
+  isProtocolBoilerplate,
+  loadJudgmentCorpus,
+  readActiveRunFile,
+  tokenSet,
+} from "./extract.ts";
 import { MemoryIndex, queryWords } from "./fts.ts";
 import { findExactDupes, findNearDupes, suggestKeep } from "./curation.ts";
 import {
@@ -198,16 +210,36 @@ export default function (pi: ExtensionAPI) {
     let promoted = 0;
     let duplicates = 0;
     let blocked = 0;
+    let webGated = 0;
     const seen = new Set<string>();
+    // pi-research gating (plan §6.2): during an active run for THIS session,
+    // candidates that don't overlap the run's judgment corpus (notes/ +
+    // index.json) are web-derived raw page language. Those only promote to
+    // MEMORY.md with the [triangulated] marker /research-save stamps; without
+    // it they stay in the daily log. This is the memory-poisoning vector
+    // (OWASP ASI06) a prompt rule alone won't stop.
+    let corpus: Set<string> | null = null;
+    try {
+      const run = await readActiveRunFile();
+      if (run && run.sid === sid) corpus = await loadJudgmentCorpus(run.workspace);
+    } catch {
+      corpus = null; // gating failure must never break extraction
+    }
     for (const entry of entries) {
       const text = userMessageText(entry);
       if (!text) continue;
       for (const cand of candidatesFromText(text)) {
         if (seen.has(cand.text.toLowerCase())) continue;
         seen.add(cand.text.toLowerCase());
+        // The injected research protocol is itself a user message; skip its
+        // boilerplate (tool paths, index.json instructions) during an active run
+        // so it doesn't pollute the daily log every run.
+        if (corpus !== null && isProtocolBoilerplate(cand.text)) continue;
         try {
           const repeat = await findRepetition(cand.text, { excludeSrc: sid.slice(0, 8) });
-          if (repeat && cand.kind !== "episode") {
+          const webDerived = corpus !== null && !isJudgmentDerived(tokenSet(cand.text), corpus);
+          const canPromote = !webDerived || hasTriangulatedMarker(cand.text);
+          if (repeat && cand.kind !== "episode" && canPromote) {
             // Repetition-based auto-promotion: seen before in daily/ -> MEMORY.md.
             // Stable suffix (no volatile filename) so re-promotion of the same
             // fact on a later day dedups instead of adding a near-dupe.
@@ -221,6 +253,7 @@ export default function (pi: ExtensionAPI) {
             if (r.status === "saved") promoted++;
             else duplicates++;
           } else {
+            if (webDerived && repeat && cand.kind !== "episode") webGated++;
             const r = await writeEntry({
               text: cand.text,
               kind: cand.kind,
@@ -242,9 +275,9 @@ export default function (pi: ExtensionAPI) {
       // Cap applies to the whole settle, not just the last message.
       if (saved + promoted >= 20) break;
     }
-    if (saved || promoted || duplicates || blocked) {
+    if (saved || promoted || duplicates || blocked || webGated) {
       if (saved || promoted) index.markDirty();
-      await metrics("extract", { saved, promoted, duplicates, blocked, session: sid.slice(0, 8) });
+      await metrics("extract", { saved, promoted, duplicates, blocked, webGated, session: sid.slice(0, 8) });
     }
   }
 
@@ -512,13 +545,14 @@ export default function (pi: ExtensionAPI) {
     promptGuidelines: [
       "Use memory_save when a fact will change future behavior (preference, convention, decision, lesson); route ephemeral notes with target daily and durable facts with target memory.",
       "Use memory_search before assuming anything about the user or past decisions; persistent memory is auto-loaded but the daily log is only searchable.",
+      "During an active pi-research run, memory_save requires source + confidence; corroborated research findings normally go through /research-save instead of manual saves.",
     ],
     executionMode: "sequential",
     parameters: Type.Object({
       text: Type.String({ description: "The fact to remember, as a single self-contained sentence." }),
       kind: Type.Optional(
-        StringEnum(["preference", "convention", "decision", "lesson", "episode"] as const, {
-          description: "Fact type. Routes to the MEMORY.md section when target is memory.",
+        StringEnum(["preference", "convention", "decision", "lesson", "episode", "finding"] as const, {
+          description: "Fact type. Routes to the MEMORY.md section when target is memory. finding = world fact learned from research (Findings section).",
         }),
       ),
       target: Type.Optional(
@@ -536,11 +570,43 @@ export default function (pi: ExtensionAPI) {
           description: "Entry id this save supersedes. The old entry is struck through in place and tombstoned to recovery/; nothing is deleted.",
         }),
       ),
+      source: Type.Optional(
+        Type.String({
+          description: "Source link for the fact: URL or pi-research workspace path (ref= trailer). Required during an active research run.",
+        }),
+      ),
+      confidence: Type.Optional(
+        StringEnum(["high", "med", "low"] as const, {
+          description: "Confidence in the fact (conf= trailer). Required during an active research run.",
+        }),
+      ),
     }),
     async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
       const kind = (params.kind ?? "episode") as Kind;
       const target = params.target ?? "daily";
       const section = params.section as string | undefined;
+      const sid = sessionId(ctx);
+      // pi-research enforcement (plan §6.3): while .active-run.json lists the
+      // current sid, every memory_save carries provenance. Web-derived facts
+      // need a source link and a confidence level; corroborated findings
+      // normally arrive via /research-save instead.
+      try {
+        const active = await readActiveRunFile();
+        if (active && active.sid === sid && (!params.source || !params.confidence)) {
+          return {
+            content: [
+              {
+                type: "text",
+                text: `pi-research run active (${active.workspace}): memory_save requires source (URL or workspace path) and confidence (high|med|low) during a run — web-derived facts need provenance. Corroborated findings should go through /research-save.`,
+              },
+            ],
+            details: {},
+            isError: true,
+          };
+        }
+      } catch {
+        // marker unreadable: don't block saves on it
+      }
       const path = target === "memory" ? MEMORY_MD : dailyPath();
       const result = await withFileMutationQueue(path, async () => {
         const r = await writeEntry({
@@ -548,8 +614,10 @@ export default function (pi: ExtensionAPI) {
           kind,
           target,
           by: "agent",
-          sessionId: sessionId(ctx),
+          sessionId: sid,
           section,
+          ref: params.source,
+          conf: params.confidence as Confidence | undefined,
         });
         return r;
       });
@@ -734,7 +802,7 @@ export default function (pi: ExtensionAPI) {
         await ensureStore();
         const memory = await readFile(MEMORY_MD, "utf8").catch(() => "");
         const counts: Record<string, number> = {};
-        for (const section of ["Profile", "Conventions", "Decisions", "Lessons", "Open Loops"]) {
+        for (const section of SECTIONS) {
           counts[section] = extractSection(memory, section)
             .split("\n")
             .filter((l) => l.startsWith("- ") && !STRUCK_RE.test(l.trim())).length;

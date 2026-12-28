@@ -24,17 +24,19 @@ export const RECOVERY_DIR = join(STORE_ROOT, "recovery");
 export const METRICS_JSONL = join(STORE_ROOT, "metrics.jsonl");
 const LOCK_DIR = join(STORE_ROOT, ".memory.lock");
 
-export type Kind = "preference" | "convention" | "decision" | "lesson" | "episode";
+export type Kind = "preference" | "convention" | "decision" | "lesson" | "episode" | "finding";
 export type Target = "daily" | "memory";
 export type By = "agent" | "user" | "extractor";
+export type Confidence = "high" | "med" | "low";
 
-export const SECTIONS = ["Profile", "Conventions", "Decisions", "Lessons", "Open Loops"] as const;
+export const SECTIONS = ["Profile", "Conventions", "Decisions", "Lessons", "Findings", "Open Loops"] as const;
 
 export const SECTION_FOR_KIND: Record<Exclude<Kind, "episode">, string> = {
   preference: "Profile",
   convention: "Conventions",
   decision: "Decisions",
   lesson: "Lessons",
+  finding: "Findings",
 };
 
 export const VALID_SECTIONS = new Set([
@@ -42,6 +44,7 @@ export const VALID_SECTIONS = new Set([
   "Conventions",
   "Decisions",
   "Lessons",
+  "Findings",
   "Open Loops",
 ]);
 
@@ -57,6 +60,8 @@ Superseded entries get struck through in place with a pointer to recovery/.
 ## Decisions
 
 ## Lessons
+
+## Findings
 
 ## Open Loops
 `;
@@ -76,6 +81,22 @@ export async function ensureStore(): Promise<void> {
     await stat(MEMORY_MD);
   } catch {
     await writeFile(MEMORY_MD, MEMORY_TEMPLATE, "utf8");
+    return;
+  }
+  // Migration: stores created before the Findings section need the heading
+  // appended — ensureStore only writes the template on first creation. An
+  // emptied (zero-byte) MEMORY.md migrates too: insertIntoSection handles the
+  // empty-content case. Lock-free fast path; only the migration takes the lock.
+  const content = await readFile(MEMORY_MD, "utf8").catch(() => "");
+  if (!/^## Findings\s*$/m.test(content)) {
+    await withMemoryLock(async () => {
+      const cur = await readFile(MEMORY_MD, "utf8").catch(() => "");
+      if (/^## Findings\s*$/m.test(cur)) return; // another writer got there first
+      const next = insertIntoSection(cur, "Findings", "");
+      const tmp = `${MEMORY_MD}.tmp.${randomBytes(4).toString("hex")}`;
+      await writeFile(tmp, next, "utf8");
+      await rename(tmp, MEMORY_MD);
+    });
   }
 }
 
@@ -133,10 +154,16 @@ export interface Trailer {
   by: By;
   kind: Kind;
   hash: string;
+  /** Source link (URL or research workspace path). pi-research provenance;
+   *  distinct from src=, which stays the session id for /mnemos-forget --src. */
+  ref?: string;
+  conf?: Confidence;
 }
 
+// ref=/conf= are optional trailing fields: old trailers (no ref/conf) must
+// keep parsing, and new ones carry them before the closing -->.
 const TRAILER_RE =
-  /<!-- mem id=(\w+) src=(\S+) ts=(\S+) by=(\w+) kind=(\w+) hash=(\w+) -->/;
+  /<!-- mem id=(\w+) src=(\S+) ts=(\S+) by=(\w+) kind=(\w+) hash=(\w+)(?: ref=(\S+))?(?: conf=(\w+))? -->/;
 
 /** Superseded entries are struck through in place; they are dead and must
  *  not count as live entries (dedup, /mnemos counts, snapshots, restore). */
@@ -145,11 +172,22 @@ export const STRUCK_RE = /^- ~~.*~~ \(superseded by/;
 export function parseTrailer(line: string): Trailer | null {
   const m = line.match(TRAILER_RE);
   if (!m) return null;
-  return { id: m[1], src: m[2], ts: m[3], by: m[4] as By, kind: m[5] as Kind, hash: m[6] };
+  return {
+    id: m[1],
+    src: m[2],
+    ts: m[3],
+    by: m[4] as By,
+    kind: m[5] as Kind,
+    hash: m[6],
+    ...(m[7] ? { ref: m[7] } : {}),
+    ...(m[8] ? { conf: m[8] as Confidence } : {}),
+  };
 }
 
 function formatTrailer(t: Trailer): string {
-  return `<!-- mem id=${t.id} src=${t.src} ts=${t.ts} by=${t.by} kind=${t.kind} hash=${t.hash} -->`;
+  const ref = t.ref ? ` ref=${t.ref}` : "";
+  const conf = t.conf ? ` conf=${t.conf}` : "";
+  return `<!-- mem id=${t.id} src=${t.src} ts=${t.ts} by=${t.by} kind=${t.kind} hash=${t.hash}${ref}${conf} -->`;
 }
 
 // ---------- cross-process lock for the curated tier ----------
@@ -362,6 +400,10 @@ export interface WriteOptions {
   sessionId: string;
   /** Optional MEMORY.md section override (e.g. "Open Loops"); target=memory only. */
   section?: string;
+  /** Provenance source link (URL or workspace path) -> ref= trailer. */
+  ref?: string;
+  /** Confidence in the fact -> conf= trailer (pi-research handoffs). */
+  conf?: Confidence;
 }
 
 export interface WriteResult {
@@ -391,6 +433,9 @@ export async function writeEntry(o: WriteOptions): Promise<WriteResult> {
   // otherwise land in the store partially and unscanned.
   const secret = scanSecrets(full);
   if (secret) throw new Error(`mnemos: blocked secret-like content (${secret})`);
+  if (o.conf && !["high", "med", "low"].includes(o.conf)) {
+    throw new Error(`mnemos: invalid confidence ${o.conf} (expected high|med|low)`);
+  }
   await ensureStore();
   const hash = entryHash(text);
   const trailer: Trailer = {
@@ -400,6 +445,10 @@ export async function writeEntry(o: WriteOptions): Promise<WriteResult> {
     by: o.by,
     kind: o.kind,
     hash,
+    // ref values with whitespace would break the line-based trailer regex; %20
+    // keeps them single-token and parseable.
+    ...(o.ref ? { ref: o.ref.replace(/\s+/g, "%20") } : {}),
+    ...(o.conf ? { conf: o.conf } : {}),
   };
   const line = `- ${text} ${formatTrailer(trailer)}`;
   if (o.target === "memory") {

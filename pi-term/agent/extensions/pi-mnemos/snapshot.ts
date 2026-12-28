@@ -13,7 +13,7 @@ import {
 } from "./store.ts";
 
 const PROFILE_BUDGET = 3000;
-const CURATED_BUDGETS = { Conventions: 3000, Decisions: 2000, Lessons: 2000 };
+const CURATED_BUDGETS = { Conventions: 3000, Decisions: 2000, Lessons: 2000, Findings: 2000 };
 const LOOPS_BUDGET = 600;
 const DAILY_BUDGET = 2000;
 

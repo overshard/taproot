@@ -4,6 +4,7 @@ import { chromium, type BrowserContext, type Page } from "playwright-core";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const EXT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -125,13 +126,154 @@ async function ensurePage(): Promise<Page> {
 	return page;
 }
 
-async function extractText(p: Page, maxChars: number): Promise<string> {
-	const text = await p.evaluate(() => {
+async function fullText(p: Page): Promise<string> {
+	return p.evaluate(() => {
 		// innerText on the live page: reflects rendered layout (skips hidden
 		// elements); scripts/styles/noscript never contribute text.
 		return (document.body?.innerText ?? "").replace(/\n{3,}/g, "\n\n").trim();
 	});
+}
+
+function capText(text: string, maxChars: number): string {
 	return text.length > maxChars ? text.slice(0, maxChars) + `\n\n[truncated, ${text.length} chars total]` : text;
+}
+
+async function extractText(p: Page, maxChars: number): Promise<string> {
+	return capText(await fullText(p), maxChars);
+}
+
+// Bot walls that render as ordinary page content. Without a marker the caller
+// retries the same host forever (old.reddit login redirect, reddit .json block
+// page, Cloudflare challenges).
+const WALL_PATTERNS: {
+	test: (url: string, title: string, text: string) => boolean;
+	label: string;
+	// Body-text patterns can fire on long articles that merely discuss the
+	// phrase (captcha guides, CF docs); those only count on short pages.
+	bodyOnly?: boolean;
+}[] = [
+	{
+		test: (_u, t, _x) => t.includes("Just a moment"),
+		label: "cloudflare challenge",
+	},
+	{
+		test: (_u, _t, x) => x.includes("You've been blocked by network security"),
+		label: "site network-security block",
+		bodyOnly: true,
+	},
+	{
+		test: (u) => {
+			try {
+				const url = new URL(u);
+				// Exact domain or subdomain — endsWith("reddit.com") would also
+				// match "notreddit.com" lookalikes.
+				const host = url.hostname;
+				return (host === "reddit.com" || host.endsWith(".reddit.com")) && url.pathname.startsWith("/login/");
+			} catch {
+				return false;
+			}
+		},
+		label: "reddit login wall (use www.reddit.com instead)",
+	},
+	{
+		test: (_u, _t, x) => x.includes("Verify you are human") || x.includes("Checking your browser"),
+		label: "cloudflare challenge",
+		bodyOnly: true,
+	},
+];
+
+export function detectWall(url: string, title: string, text: string): string | null {
+	const shortPage = text.length <= 3_000; // challenge/block pages are short
+	for (const w of WALL_PATTERNS) {
+		if (w.bodyOnly && !shortPage) continue;
+		try {
+			if (w.test(url, title, text)) return w.label;
+		} catch {}
+	}
+	return null;
+}
+
+// Silent redirects (Steam's appreviews API 302s to the homepage when params are
+// rejected) land the caller on a totally different page with no indication.
+function redirectMarker(requested: string, finalUrl: string): string | null {
+	if (!requested || requested === finalUrl) return null;
+	const norm = (u: string) => {
+		try {
+			const x = new URL(u);
+			x.hash = "";
+			if (x.pathname.length > 1 && x.pathname.endsWith("/")) x.pathname = x.pathname.slice(0, -1);
+			// Server-side param reordering/encoding is the same page, not a redirect.
+			const params = [...x.searchParams.entries()].sort((a, b) =>
+				`${a[0]}\u0000${a[1]}`.localeCompare(`${b[0]}\u0000${b[1]}`),
+			);
+			x.search = params.length ? "?" + new URLSearchParams(params).toString() : "";
+			return x.href;
+		} catch {
+			return u;
+		}
+	};
+	if (norm(requested) === norm(finalUrl)) return null; // trailing slash / fragment / param order noise
+	return `[redirected: ${requested} -> ${finalUrl}]`;
+}
+
+// Virtualized/lazy feeds (reddit's shreddit UI, twitter) keep only rendered rows
+// in the DOM, so innerText misses the bulk of the feed. Scroll to the bottom in
+// viewport steps so everything renders before extraction. scrollBy via evaluate,
+// not mouse.wheel: the wheel dispatches at the cursor position, and a fixed
+// panel at (0,0) can swallow every step. Bounded at 40 steps (~36k px).
+async function autoScrollRender(p: Page) {
+	const first = await p.evaluate(() => ({ h: document.body.scrollHeight, vh: window.innerHeight }));
+	if (first.h <= first.vh * 1.5) return; // page fits the viewport
+	for (let i = 0; i < 40; i++) {
+		const s = await p.evaluate(() => {
+			window.scrollBy(0, window.innerHeight);
+			return { y: window.scrollY, max: document.documentElement.scrollHeight - window.innerHeight };
+		});
+		if (s.y >= s.max - 2) break; // reached the bottom
+		await p.waitForTimeout(100);
+	}
+}
+
+// Capture helpers: NNN-<slug>.md numbering in a target dir (pi-research
+// sources/) and slug-from-title. Pure, exported for tests.
+export function captureSlug(title: string): string {
+	// Unicode-aware: CJK/accented titles keep real slugs instead of "page".
+	const s = title
+		.toLowerCase()
+		.normalize("NFC")
+		.replace(/[^\p{L}\p{N}]+/gu, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 48)
+		.replace(/-+$/g, "");
+	return s || "page";
+}
+
+export function nextCaptureNum(existing: string[]): number {
+	let max = 0;
+	for (const n of existing) {
+		// Bounded to 1-3 digits: a date-named file ("2026-12-27-x.md") dropped
+		// into the dir shouldn't jump numbering into the thousands.
+		const m = n.match(/^(\d{1,3})-/);
+		if (m) max = Math.max(max, parseInt(m[1], 10));
+	}
+	return max + 1;
+}
+
+// goto -> settle -> render-scroll, shared by open/text so both get the same
+// treatment. Returns nothing; callers extract/flag from the settled page.
+async function navigate(p: Page, url: string) {
+	await p.goto(url, { waitUntil: "domcontentloaded" });
+	await settlePage(p);
+	await autoScrollRender(p);
+}
+
+// Flags (redirect + wall) computed once extraction is done, then restore the
+// top so later scroll/click calls start from a known position.
+async function navFlags(p: Page, requested: string, title: string, full: string): Promise<{ flag: string; wall: string | null }> {
+	const wall = detectWall(p.url(), title, full);
+	const flags = [redirectMarker(requested, p.url()), wall && `[BLOCKED: ${wall}]`].filter(Boolean);
+	await p.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+	return { flag: flags.length ? flags.join(" ") + "\n\n" : "", wall };
 }
 
 // Client-rendered pages paint after domcontentloaded; give them a short window
@@ -255,7 +397,7 @@ async function searchWeb(p: Page, query: string): Promise<{ hits: SearchHit[]; e
 	return { hits, engine: hits.length ? "brave" : "none" };
 }
 
-export const __test = { braveUserAgent, extractText, ddgAvailable, markDdgFailed };
+export const __test = { braveUserAgent, extractText, detectWall, redirectMarker, ddgAvailable, markDdgFailed };
 
 export default function (pi: ExtensionAPI) {
 	const BrowserParams = Type.Object({
@@ -270,11 +412,14 @@ export default function (pi: ExtensionAPI) {
 				Type.Literal("scroll"),
 				Type.Literal("back"),
 				Type.Literal("screenshot"),
+				Type.Literal("capture"),
 				Type.Literal("close"),
 			],
 			{ description: "Browser action to perform" },
 		),
-		url: Type.Optional(Type.String({ description: "URL to open (actions: open, text, html)" })),
+		url: Type.Optional(Type.String({ description: "URL to open (actions: open, text, html, capture)" })),
+		dir: Type.Optional(Type.String({ description: "Target dir for capture action (e.g. <workspace>/sources; ~ expanded)" })),
+		name: Type.Optional(Type.String({ description: "Filename slug for capture (default: slug of page title)" })),
 		query: Type.Optional(Type.String({ description: "DuckDuckGo search query (action: search)" })),
 		selector: Type.Optional(Type.String({ description: "CSS selector (actions: click, type, text)" })),
 		text: Type.Optional(Type.String({ description: "Text to type into selector (action: type)" })),
@@ -286,7 +431,7 @@ export default function (pi: ExtensionAPI) {
 		label: "Brave Browser",
 		executionMode: "sequential",
 		description:
-			"Drive a real headless Brave browser (CDP) with Brave's native filter lists. Actions: open (url), search (query; DuckDuckGo with Brave Search fallback), text (page text, optional selector), html (raw page html), click (selector), type (selector+text), scroll, back, screenshot (saves png, returns path), close. Page state persists between calls.",
+			"Drive a real headless Brave browser (CDP) with Brave's native filter lists. Actions: open (url), search (query; DuckDuckGo with Brave Search fallback), text (page text, optional selector), html (raw page html), click (selector), type (selector+text), scroll, back, screenshot (saves png, returns path), capture (url+dir: save full page text to dir/NNN-<name>.md with a url/fetched/title header, return title + ~2k preview, close page for the next source), close. Page state persists between calls.",
 		parameters: BrowserParams,
 		async execute(_toolCallId, params, signal) {
 			const maxChars = params.maxChars ?? 20000;
@@ -296,6 +441,14 @@ export default function (pi: ExtensionAPI) {
 					await shutdownBrowser();
 					return { content: [{ type: "text", text: "Browser closed." }], details: {} };
 				}
+				// Param errors for capture surface before the browser launches:
+				// no reason to spin up Brave just to say "url required".
+				if (params.action === "capture" && !params.url) {
+					return { content: [{ type: "text", text: "Browser error: url required" }], details: {}, isError: true };
+				}
+				if (params.action === "capture" && !params.dir) {
+					return { content: [{ type: "text", text: "Browser error: dir required (target dir for the capture file)" }], details: {}, isError: true };
+				}
 
 				let p = await ensurePage();
 				if (signal) signal.addEventListener("abort", () => p.close().catch(() => {}), { once: true });
@@ -303,14 +456,19 @@ export default function (pi: ExtensionAPI) {
 				switch (params.action) {
 					case "open": {
 						if (!params.url) throw new Error("url required");
-						await p.goto(params.url, { waitUntil: "domcontentloaded" });
-						await settlePage(p);
-						const text = await extractText(p, maxChars);
+						const requested = params.url;
+						await navigate(p, requested);
+						const title = await p.title();
+						const full = await fullText(p); // extracted at the bottom, where virtualized rows are mounted
+						const { flag, wall } = await navFlags(p, requested, title, full); // restores scroll to top
 						return {
 							content: [
-								{ type: "text", text: `URL: ${p.url()}\nTitle: ${await p.title()}\n\n${text}` },
+								{
+									type: "text",
+									text: `${flag}URL: ${p.url()}\nTitle: ${title}\n\n${capText(full, maxChars)}`,
+								},
 							],
-							details: { url: p.url(), title: await p.title() },
+							details: { url: p.url(), title, wall: wall ?? null },
 						};
 					}
 					case "search": {
@@ -324,26 +482,41 @@ export default function (pi: ExtensionAPI) {
 						return { content: [{ type: "text", text: `${engine} results for "${params.query}":\n\n${body}` }], details: { hits, engine } };
 					}
 					case "text": {
-						if (params.url) {
-							await p.goto(params.url, { waitUntil: "domcontentloaded" });
-							await settlePage(p);
+						if (params.url) await navigate(p, params.url);
+						let text: string;
+						if (params.selector) {
+							// Keep playwright's auto-wait (late-hydrating SPAs need it), but
+							// turn the timeout into a clean one-liner instead of a dump.
+							try {
+								text = (await p.locator(params.selector).first().innerText({ timeout: 10_000 })).slice(
+									0,
+									maxChars,
+								);
+							} catch {
+								throw new Error(`No element matches selector "${params.selector}" on ${p.url()} (waited 10s)`);
+							}
+						} else {
+							text = await extractText(p, maxChars); // already capped, marker included
 						}
-						const text = params.selector
-							? (await p.locator(params.selector).first().innerText()).slice(0, maxChars)
-							: await extractText(p, maxChars); // already capped, marker included
+						if (params.url) {
+							// Same wall/redirect flags as open, so blocked pages aren't
+							// returned as bare content through this action either.
+							const title = await p.title();
+							const full = await fullText(p);
+							const { flag } = await navFlags(p, params.url, title, full);
+							text = flag + text;
+						}
 						return { content: [{ type: "text", text }], details: {} };
 					}
 					case "html": {
-						if (params.url) {
-							await p.goto(params.url, { waitUntil: "domcontentloaded" });
-							await settlePage(p);
-						}
+						if (params.url) await navigate(p, params.url); // same render-scroll as open: virtualized rows live in the DOM only while on screen
 						const html = await p.content();
 						return { content: [{ type: "text", text: html.slice(0, maxChars * 3) }], details: {} };
 					}
 					case "click": {
 						if (!params.selector) throw new Error("selector required");
 						const old = p;
+						const urlBefore = p.url();
 						const beforePages = new Set(p.context().pages());
 						// CDP tells us the instant the renderer decides to open a window,
 						// even if the navigation itself takes seconds (Playwright's popup
@@ -377,8 +550,15 @@ export default function (pi: ExtensionAPI) {
 							await cdp.detach().catch(() => {});
 						}
 						const text = await extractText(p, maxChars);
+						// A click that navigates elsewhere deserves the same redirect flag as open.
+						const flag = redirectMarker(urlBefore, p.url());
 						return {
-							content: [{ type: "text", text: `Clicked ${params.selector}\nURL: ${p.url()}\nTitle: ${await p.title()}\n\n${text}` }],
+							content: [
+								{
+									type: "text",
+									text: `Clicked ${params.selector}${flag ? `\n${flag}` : ""}\nURL: ${p.url()}\nTitle: ${await p.title()}\n\n${text}`,
+								},
+							],
 							details: { url: p.url() },
 						};
 					}
@@ -397,6 +577,51 @@ export default function (pi: ExtensionAPI) {
 					case "back": {
 						await p.goBack({ waitUntil: "domcontentloaded" }).catch(() => p.goto("about:blank"));
 						return { content: [{ type: "text", text: `URL: ${p.url()}\nTitle: ${await p.title()}` }], details: {} };
+					}
+					case "capture": {
+						if (!params.url) throw new Error("url required");
+						if (!params.dir) throw new Error("dir required (target dir for the capture file)");
+						const dir = params.dir.startsWith("~") ? join(homedir(), params.dir.slice(1)) : params.dir;
+						const requested = params.url;
+						await navigate(p, requested);
+						const finalUrl = p.url();
+						const title = await p.title();
+						const full = await fullText(p); // extracted at the bottom, after render-scroll
+						const { flag, wall } = await navFlags(p, requested, title, full);
+						const { readdirSync, mkdirSync, writeFileSync } = await import("node:fs");
+						mkdirSync(dir, { recursive: true });
+						let existing: string[] = [];
+						try {
+							existing = readdirSync(dir);
+						} catch {
+							// fresh dir: numbering starts at 001
+						}
+						const n = nextCaptureNum(existing);
+						const slug = captureSlug(params.name || title);
+						const file = join(dir, `${String(n).padStart(3, "0")}-${slug}.md`);
+						const header =
+							`# ${title || "(untitled)"}\n\n` +
+							`- url: ${finalUrl}\n` +
+							`- fetched: ${new Date().toISOString()}\n` +
+							(finalUrl !== requested ? `- requested: ${requested}\n` : "") +
+							(flag ? `- flag: ${flag.trim()}\n` : "") +
+							`\n---\n\n`;
+						writeFileSync(file, header + full + "\n", "utf8");
+						// Fresh page per source: state can't leak between captures
+						// (pi-research protocol). The browser context persists.
+						await p.close().catch(() => {});
+						page = null;
+						return {
+							content: [
+								{
+									type: "text",
+									// Flags first (same as open): a redirect or wall is
+									// decision-relevant before the preview is read.
+									text: `${flag}Captured ${full.length} chars -> ${file}\nTitle: ${title}\nURL: ${finalUrl}\n\n${capText(full, 2000)}`,
+								},
+							],
+							details: { file, url: finalUrl, title, chars: full.length, wall: wall ?? null },
+						};
 					}
 					case "screenshot": {
 						const buf = await p.screenshot({ fullPage: false });

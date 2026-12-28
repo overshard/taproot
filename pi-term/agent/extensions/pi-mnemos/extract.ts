@@ -1,6 +1,8 @@
 // pi-mnemos extraction: heuristic gate over user messages, injection-pattern
-// skip, repetition-based auto-promotion (Claude Code heuristic).
+// skip, repetition-based auto-promotion (Claude Code heuristic), and
+// pi-research gating (web-derived facts during an active research run).
 import { readFile, readdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   DAILY_DIR,
@@ -156,6 +158,92 @@ export async function findRepetition(
     }
   }
   return bestScore >= REPETITION_THRESHOLD ? best : null;
+}
+
+// ---------- pi-research gating (plan §6.2) ----------
+// pi has no session-tag API, so pi-research maintains ~/research/.active-run.json
+// ({sid, workspace, started}). During an active run, extracted candidates that
+// don't match the run's judgment content (notes/ + index.json) are web-derived:
+// raw page language must not auto-promote into MEMORY.md (OWASP ASI06). They
+// still land in the daily log; only the [triangulated] marker (stamped by
+// /research-save) lets a web-derived candidate promote.
+
+export interface ActiveRunInfo {
+  sid: string;
+  workspace: string;
+  started: string;
+}
+
+export async function readActiveRunFile(): Promise<ActiveRunInfo | null> {
+  try {
+    const raw = await readFile(activeRunFilePath(), "utf8");
+    const parsed = JSON.parse(raw) as Partial<ActiveRunInfo>;
+    if (!parsed || typeof parsed.sid !== "string" || typeof parsed.workspace !== "string") return null;
+    return {
+      sid: parsed.sid,
+      workspace: parsed.workspace,
+      started: typeof parsed.started === "string" ? parsed.started : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+export const TRIANGULATED_MARKER = "[triangulated]";
+
+export function hasTriangulatedMarker(text: string): boolean {
+  return text.includes(TRIANGULATED_MARKER);
+}
+
+/** Where the active-run marker lives: explicit override wins, then a custom
+ *  PI_RESEARCH_ROOT (so pi-research and pi-mnemos agree on non-default roots),
+ *  then the default ~/research/. Read at call time, not import time. */
+export function activeRunFilePath(): string {
+  return (
+    process.env.PI_RESEARCH_ACTIVE_RUN ||
+    join(process.env.PI_RESEARCH_ROOT || join(homedir(), "research"), ".active-run.json")
+  );
+}
+
+// The injected research protocol is itself a user message; its boilerplate
+// (tool paths, index.json instructions) would otherwise get extracted into the
+// daily log on every run. Recognizable by these markers.
+const PROTOCOL_BOILERPLATE_RE =
+  /check-dupes\.ts|index\.json|\/research-save|sources\/NNN|depthRounds|corroborated claims|STORM-style/i;
+
+export function isProtocolBoilerplate(text: string): boolean {
+  return PROTOCOL_BOILERPLATE_RE.test(text);
+}
+
+/** Judgment corpus: token set of everything in notes/ + index.json. A candidate
+ *  that substantially overlaps it is judgment-derived (the run's own analysis);
+ *  one that doesn't is web-derived. Raw sources/ text is deliberately absent:
+ *  a candidate matching only a capture is web-derived by definition. */
+export async function loadJudgmentCorpus(workspace: string): Promise<Set<string>> {
+  const tokens = new Set<string>();
+  const add = (text: string) => {
+    for (const t of tokenSet(text)) tokens.add(t);
+  };
+  let noteNames: string[] = [];
+  try {
+    noteNames = (await readdir(join(workspace, "notes"))).filter((n) => n.endsWith(".md"));
+  } catch {
+    // no notes yet: corpus stays whatever index.json provides
+  }
+  for (const n of noteNames) {
+    add(await readFile(join(workspace, "notes", n), "utf8").catch(() => ""));
+  }
+  add(await readFile(join(workspace, "index.json"), "utf8").catch(() => ""));
+  return tokens;
+}
+
+export const JUDGMENT_OVERLAP_THRESHOLD = 0.5;
+
+/** Overlap coefficient >= threshold: the candidate's words are substantially
+ *  the run's own notes/index language. Empty corpus => nothing is judgment-derived. */
+export function isJudgmentDerived(cand: Set<string>, corpus: Set<string>): boolean {
+  if (corpus.size === 0) return false;
+  return overlap(cand, corpus) >= JUDGMENT_OVERLAP_THRESHOLD;
 }
 
 // ---------- compaction handoff (heuristic, no LLM) ----------
