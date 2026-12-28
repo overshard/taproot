@@ -334,7 +334,7 @@ step "pi knows the model"
 check '[ "$(as_pi "$models" < pi-term/agent/models.json)" = "$(as_pi "jq -S . ~/.pi/agent/models.json")" ]'
 fix 'as_pi "umask 077; $models > ~/.pi/agent/models.json.tmp && mv ~/.pi/agent/models.json.tmp ~/.pi/agent/models.json" < pi-term/agent/models.json'
 
-for extension in pi-brave pi-peek; do
+for extension in pi-brave pi-math pi-peek; do
     step "$extension has its packages"
     check 'as_pi "cd ~/.pi/agent/extensions/$extension && sha256sum bun.lock | cmp - node_modules/.pi-term"'
     fix 'as_pi "cd ~/.pi/agent/extensions/$extension && bun install --frozen-lockfile --ignore-scripts && sha256sum bun.lock > node_modules/.pi-term"'
