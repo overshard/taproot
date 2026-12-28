@@ -3,7 +3,10 @@
 // cannot reliably spot near-identical wording across pages; n-gram overlap can.
 // Pure node, bun-testable.
 export function tokenize(text: string): string[] {
-  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((t) => t.length > 1);
+  // Any script counts. Chinese, Japanese and Thai have no spaces between words,
+  // so those go one character at a time.
+  const words = text.toLowerCase().match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]|[\p{L}\p{M}\p{N}]+/gu);
+  return (words ?? []).filter((t) => t.length > 1 || t > "\u007f");
 }
 
 /** Word k-shingles. Texts shorter than k shingle as their whole token list so

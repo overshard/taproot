@@ -21,6 +21,7 @@ export interface ActiveRun {
   sid: string;
   workspace: string;
   started: string; // ISO timestamp
+  pid?: number; // the pi process that owns the run
 }
 
 export interface SourceRef {
@@ -35,12 +36,19 @@ export interface SourceRef {
 export type ClaimStatus = "single" | "corroborated" | "contested";
 export type Confidence = "high" | "med" | "low";
 
+/** An exact quote from a source that supports a claim, checked by verify.ts. */
+export interface Evidence {
+  source: number;
+  quote: string;
+}
+
 export interface Claim {
   id: string;
   text: string;
   sources: number[]; // source ids this claim rests on
   status: ClaimStatus;
   confidence?: Confidence;
+  evidence?: Evidence[];
 }
 
 export interface Contradiction {
@@ -78,28 +86,37 @@ export function dateStr(d: Date = new Date()): string {
   return d.toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
 }
 
-/** Auto-trigger: plain prose starting with a research verb kicks off a run
- *  without /research ("research why is X", "do web research on Y --deep").
- *  Pure: returns the parsed question + deep flag, or null when the prompt
- *  doesn't open with a trigger phrase or leaves too little to research. */
+/** Auto-trigger: "research why is X" or "can you research X" starts a run without
+ *  /research. Only the word research does it, since "look into" and
+ *  "investigate" are mostly about code. Returns the question and deep flag, or
+ *  null when the prompt isn't asking for research or has nothing to look up. */
 export interface ResearchTrigger {
   question: string;
   deep: boolean;
 }
 
-const TRIGGER_RE =
-  /^(?:please\s+)?(?:(?:do|run)\s+)?(?:web\s+)?(?:research|look\s+into|investigate|dig\s+into)\b[:,\s]*([\s\S]*)$/i;
+const TRIGGER_RE = new RegExp(
+  "^(?:(?:hey|hi|ok|okay|so|now|pi|please)[,\\s]+)*" +
+    "(?:(?:can|could|would|will)\\s+you\\s+|(?:i\\s+(?:want|need)|i'd\\s+like|i\\s+would\\s+like)\\s+(?:you\\s+)?to\\s+|let'?s\\s+)?" +
+    "(?:please\\s+)?(?:(?:do|run)\\s+(?:some\\s+)?)?(?:web\\s+)?" +
+    "research(?![-\\w./])[:,\\s]*(?:(?:on|into|about)\\s+)?([\\s\\S]*)$",
+  "i",
+);
+// "research folder cleanup" is about this extension, and "research this" has
+// nothing to search for.
+const NOT_A_QUESTION_RE =
+  /^(?:(?:folder|directory|extension|plugin|command|trigger|workspace|runs?)\b|(?:this|that|it|them|more|again)(?:\s+\S+){0,2}$)/i;
 
 export function parseResearchTrigger(prompt: string): ResearchTrigger | null {
-  const m = TRIGGER_RE.exec(prompt.trim());
+  const m = TRIGGER_RE.exec(prompt.trim().replace(/\u2019/g, "'"));
   if (!m) return null;
-  const rest = m[1].trim();
+  const rest = m[1]!.trim();
   const deep = /(^|\s)--deep(\s|$)/.test(rest);
   const question = rest
     .replace(/(^|\s)--deep(\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  if (question.split(/\s+/).filter(Boolean).length < 3) return null; // "research" alone: nothing to research
+  if (question.split(" ").length < 2 || NOT_A_QUESTION_RE.test(question)) return null;
   return { question, deep };
 }
 
@@ -172,12 +189,13 @@ export type IndexRead = { ok: true; index: RunIndex } | { ok: false; error: stri
 
 /** Hand-edited/agent-drifted index.json files use status vocabularies like
  *  "single-source" or "corroborated-direction-only". Normalize to the schema's
- *  three values; anything unrecognized lands on "single" (conservative). */
+ *  three values. Only a plain "corroborated" counts as that, since a hedge or a
+ *  "not" in front means it isn't. Anything unrecognized lands on "single". */
 export function normalizeClaimStatus(s: unknown): ClaimStatus {
   if (s === "single" || s === "corroborated" || s === "contested") return s;
-  const v = String(s ?? "").toLowerCase();
-  if (v.includes("corrobor")) return "corroborated";
-  if (v.includes("contest") || v.includes("dispute") || v.includes("conflict")) return "contested";
+  const v = String(s ?? "").trim().toLowerCase();
+  if (v === "corroborated") return "corroborated";
+  if (/\b(contested|disputed|conflict)/.test(v)) return "contested";
   return "single";
 }
 
@@ -237,7 +255,11 @@ export async function readIndex(ws: string): Promise<IndexRead> {
               const sources = Array.isArray(rawSources)
                 ? rawSources.map(coerceSourceId).filter((n) => Number.isFinite(n))
                 : [];
-              return { ...(c as Claim), text, status: normalizeClaimStatus((c as { status?: unknown }).status), sources };
+              const rawEvidence = (c as { evidence?: unknown }).evidence;
+              const evidence = (Array.isArray(rawEvidence) ? rawEvidence : [])
+                .filter((e): e is Evidence => !!e && typeof e === "object" && typeof (e as Evidence).quote === "string")
+                .map((e) => ({ source: coerceSourceId(e.source), quote: e.quote }));
+              return { ...(c as Claim), text, status: normalizeClaimStatus((c as { status?: unknown }).status), sources, evidence };
             })
             .filter((c) => c.text.trim().length > 0)
         : [],
@@ -259,6 +281,7 @@ export async function readActiveRun(): Promise<ActiveRun | null> {
       sid: parsed.sid,
       workspace: parsed.workspace,
       started: typeof parsed.started === "string" ? parsed.started : "",
+      ...(typeof parsed.pid === "number" ? { pid: parsed.pid } : {}),
     };
   } catch {
     return null;
@@ -268,7 +291,7 @@ export async function readActiveRun(): Promise<ActiveRun | null> {
 export async function writeActiveRun(run: ActiveRun): Promise<void> {
   await mkdir(RESEARCH_ROOT, { recursive: true });
   const tmp = `${ACTIVE_RUN_FILE}.tmp`;
-  await writeFile(tmp, JSON.stringify(run, null, 2), "utf8");
+  await writeFile(tmp, JSON.stringify({ pid: process.pid, ...run }, null, 2), "utf8");
   await rename(tmp, ACTIVE_RUN_FILE);
 }
 
@@ -286,6 +309,19 @@ export function activeRunExpired(run: ActiveRun, now: number = Date.now()): bool
   const started = Date.parse(run.started);
   if (Number.isNaN(started)) return true; // unparseable = stale
   return now - started > ACTIVE_RUN_TTL_MS;
+}
+
+/** False once the run is too old or the pi that owned it is gone, like after a
+ *  crash, so a dead session can't block the next run. */
+export function runIsLive(run: ActiveRun): boolean {
+  if (activeRunExpired(run)) return false;
+  if (run.pid === undefined) return true;
+  try {
+    process.kill(run.pid, 0); // signal 0 only asks whether it exists
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "EPERM";
+  }
 }
 
 // ---------- depth gauge ----------

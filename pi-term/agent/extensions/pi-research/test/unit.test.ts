@@ -559,7 +559,7 @@ describe("bug-hunt round 4 (E2E-found): lenient index.json parsing", () => {
     expect(res.index.claims).toHaveLength(4);
     expect(res.index.claims[0]!.text).toBe("Near transfer is real.");
     expect(res.index.claims[0]!.status).toBe("corroborated");
-    expect(res.index.claims[1]!.status).toBe("corroborated"); // corroborated-direction-only
+    expect(res.index.claims[1]!.status).toBe("single"); // corroborated-direction-only is a hedge
     expect(res.index.claims[2]!.status).toBe("single"); // single-source
     expect(res.index.claims[3]!.status).toBe("single"); // unknown -> conservative single
     // Corroborated claims with >=2 sources qualify for handoff.
@@ -591,7 +591,11 @@ describe("bug-hunt round 4 (E2E-found): lenient index.json parsing", () => {
           { id: "001", file: "sources/001-a.md", url: "u1", title: "A" },
           { id: "002", file: "sources/002-b.md", url: "u2", title: "B" },
         ],
-        claims: [{ id: "c1", claim: "Drifted-schema finding for the save test.", status: "corroborated", confidence: "high", sources: ["001", "002"] }],
+        claims: [{ id: "c1", claim: "Drifted-schema finding for the save test.", status: "corroborated", confidence: "high", sources: ["001", "002"],
+          evidence: [
+            { source: "001", quote: "body about working memory training" },
+            { source: "002", quote: "processing speed and memory span gains" },
+          ] }],
         contradictions: [],
       }),
     );
@@ -624,14 +628,21 @@ describe("auto-trigger: research prose starts a run without /research", () => {
     });
     expect(ws.parseResearchTrigger("do web research on solid state batteries")).not.toBeNull();
     expect(ws.parseResearchTrigger("please run research on grid collapse risks")).not.toBeNull();
-    expect(ws.parseResearchTrigger("look into why heat pumps ice up")).not.toBeNull();
-    expect(ws.parseResearchTrigger("investigate the 2025 heat pump sales numbers")).not.toBeNull();
+    expect(ws.parseResearchTrigger("can you research why the grid failed?")?.question).toBe("why the grid failed?");
+    expect(ws.parseResearchTrigger("hey, could you please research heat pumps")?.question).toBe("heat pumps");
+    expect(ws.parseResearchTrigger("I want you to do some research on heat pumps vs gas")?.question).toBe("heat pumps vs gas");
     expect(ws.parseResearchTrigger("RESEARCH why power grids fail")).not.toBeNull();
   });
 
   test("parseResearchTrigger rejects non-triggers and bare prompts", () => {
     expect(ws.parseResearchTrigger("research")).toBeNull();
-    expect(ws.parseResearchTrigger("research this")).toBeNull(); // <3 words: nothing to research
+    expect(ws.parseResearchTrigger("research this")).toBeNull(); // nothing to research
+    expect(ws.parseResearchTrigger("research that some more")).toBeNull();
+    expect(ws.parseResearchTrigger("research folder cleanup please")).toBeNull();
+    expect(ws.parseResearchTrigger("research-save didn't work for me")).toBeNull();
+    // About code far more often than the web.
+    expect(ws.parseResearchTrigger("look into why the tests are failing")).toBeNull();
+    expect(ws.parseResearchTrigger("investigate this bug in index.ts")).toBeNull();
     expect(ws.parseResearchTrigger("the research on heat pumps was decent")).toBeNull(); // not at the start
     expect(ws.parseResearchTrigger("why do heat pumps ice up")).toBeNull();
     expect(ws.parseResearchTrigger("# Research run: auto prompt")).toBeNull(); // protocol prompt itself
@@ -669,7 +680,7 @@ describe("auto-trigger: research prose starts a run without /research", () => {
     expect(existsSync(join(run!.workspace, "question.md"))).toBe(true);
     expect(existsSync(join(run!.workspace, "index.json"))).toBe(true);
     expect(existsSync(join(run!.workspace, "notes"))).toBe(true);
-    expect(notes.some((n) => n.msg.includes("Auto-started research run"))).toBe(true);
+    expect(notes.some((n) => n.msg.includes("Research run started"))).toBe(true);
     // Fence section set for this turn.
     expect(event.systemPromptOptions.sections["pi-research"]).toContain(run!.workspace);
     // Second turn mid-run: no re-trigger (ours), fence stays.
@@ -695,5 +706,126 @@ describe("auto-trigger: research prose starts a run without /research", () => {
     const ret = await handlers.before_agent_start(event, ctx);
     expect(ret).toBeUndefined(); // blocked like /research
     expect((await ws.readActiveRun())?.sid).toBe("holder-sid"); // marker untouched
+  });
+});
+
+describe("claims are checked against their sources", () => {
+  const verify = import("../verify.ts");
+  const PAGE_A = "Officials said the bridge would close in March for repairs.\nThe council \u201chas not approved\u201d any new toll \u2013 yet.";
+  const PAGE_B = "A separate report from the engineers found the bridge needs new cables before spring traffic returns.";
+
+  function harness() {
+    const commands: Record<string, { handler: (args: string, ctx: any) => Promise<void> }> = {};
+    const handlers: Record<string, Function> = {};
+    const notes: string[] = [];
+    const sent: string[] = [];
+    const pi = {
+      registerCommand: (n: string, def: any) => { commands[n] = def; },
+      on: (ev: string, h: Function) => { handlers[ev] = h; },
+      sendUserMessage: async () => {},
+      sendMessage: (m: any) => { sent.push(m.content); },
+    };
+    const ctx = (sid: string) => ({ sessionManager: { getSessionId: () => sid }, ui: { notify: (m: string) => notes.push(m) } });
+    return { commands, handlers, notes, sent, pi, ctx };
+  }
+
+  function workspace(name: string, claims: unknown[], pages: Record<string, string> = { "001-a": PAGE_A, "002-b": PAGE_B }, flag = "") {
+    const dir = join(ROOT, name);
+    mkdirSync(join(dir, "sources"), { recursive: true });
+    for (const [n, body] of Object.entries(pages)) writeFileSync(join(dir, "sources", n + ".md"), `# t\n\n- url: https://x.example/${n}\n${flag}\n---\n\n${body}\n`);
+    writeFileSync(join(dir, "index.json"), JSON.stringify({ question: "q", tier: "quick", sources: [{ id: 1, file: "sources/001-a.md" }, { id: 2, file: "sources/002-b.md" }], claims }));
+    return dir;
+  }
+  const claim = (over: object = {}) => ({
+    id: "c1", text: "The bridge needs repairs.", sources: [1, 2], status: "corroborated", confidence: "high",
+    evidence: [{ source: 1, quote: "the bridge would close in March for repairs" }, { source: 2, quote: "the bridge needs new cables" }],
+    ...over,
+  });
+  async function check(dir: string) {
+    const { checkClaims, loadCaptures } = await verify;
+    const res = await ws.readIndex(dir);
+    if (!res.ok) throw new Error(res.error);
+    return checkClaims(ws.corroboratedClaims(res.index), await loadCaptures(dir, res.index))[0]!;
+  }
+
+  test("quotes match through curly quotes, dashes, line breaks and skipped words", async () => {
+    const { quoteFound } = await verify;
+    expect(quoteFound('for repairs. The council "has not approved" any new toll - yet', PAGE_A)).toBe(true);
+    expect(quoteFound("Officials said the bridge ... any new toll", PAGE_A)).toBe(true);
+    expect(quoteFound("any new toll ... Officials said the bridge", PAGE_A)).toBe(false); // wrong order
+    expect(quoteFound("the council has approved a new toll", PAGE_A)).toBe(false);
+    expect(quoteFound("the bridge", PAGE_A)).toBe(false); // too short to mean anything
+    expect(quoteFound("...", PAGE_A)).toBe(false);
+    expect(quoteFound("电池火灾比汽油车少见", "研究说电池火灾比汽油车少见得多")).toBe(true);
+  });
+
+  test("a claim needs real quotes from two sources that aren't copies", async () => {
+    expect((await check(workspace("v-good", [claim()]))).ok).toBe(true);
+    expect((await check(workspace("v-none", [claim({ evidence: undefined })]))).ok).toBe(false);
+    const madeUp = claim({ evidence: [claim().evidence[0], { source: 2, quote: "the bridge was declared fully safe" }] });
+    expect((await check(workspace("v-madeup", [madeUp]))).ok).toBe(false);
+    const twice = claim({ evidence: [claim().evidence[0], { source: 1, quote: "Officials said the bridge would close" }] });
+    expect((await check(workspace("v-twice", [twice]))).ok).toBe(false);
+    const copies = claim({ evidence: [claim().evidence[0], { source: 2, quote: "the bridge would close in March for repairs" }] });
+    expect((await check(workspace("v-copies", [copies], { "001-a": PAGE_A, "002-b": PAGE_A }))).reason).toContain("copies");
+    expect((await check(workspace("v-wall", [claim()], undefined, "- flag: [BLOCKED: cloudflare challenge]\n"))).ok).toBe(false);
+  });
+
+  test("a status with a not or a hedge isn't corroborated", () => {
+    for (const s of ["uncorroborated", "not corroborated", "partially corroborated", "corroborated-direction-only", "uncontested"]) {
+      expect(ws.normalizeClaimStatus(s)).toBe("single");
+    }
+    expect(ws.normalizeClaimStatus(" Corroborated ")).toBe("corroborated");
+    expect(ws.normalizeClaimStatus("disputed")).toBe("contested");
+  });
+
+  test("copies in any script count as one origin", () => {
+    for (const text of ["Электромобили горят реже чем бензиновые машины на миллиард миль пробега", "电池火灾比汽油车少见得多这是研究的结论"]) {
+      expect(dedup.findDuplicateOrigins([{ name: "a", text }, { name: "b", text }]).independentOrigins).toBe(1);
+    }
+    expect(dedup.findDuplicateOrigins([{ name: "a", text: "电池火灾比汽油车少见" }, { name: "b", text: "今天的天气非常好我们去公园" }]).independentOrigins).toBe(2);
+  });
+
+  test("/research-save sends claims without quotes back once, then saves only what checks out", async () => {
+    const h = harness();
+    (await import("../index.ts")).default(h.pi as any);
+    rm(process.env.PI_RESEARCH_ACTIVE_RUN!, { force: true });
+    const unquoted = { ...claim({ id: "c2", text: "The unquoted toll was approved." }), evidence: undefined };
+    const dir = workspace("2026-08-01-verify", [claim({ text: "The quoted bridge needs repairs." }), unquoted]);
+    await h.commands["research-save"]!.handler(dir, h.ctx("v-sess"));
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]).toContain("check-claims.ts");
+    expect(h.notes.join("\n")).not.toContain("SAVED");
+    expect((await ws.readActiveRun())?.workspace).toBe(dir); // still open
+    await h.commands["research-save"]!.handler(dir, h.ctx("v-sess"));
+    expect(h.sent).toHaveLength(1);
+    const out = h.notes.join("\n");
+    expect(out).toContain("SAVED c1");
+    expect(out).toContain("skipped c2");
+    expect(await ws.readActiveRun()).toBeNull();
+    const mem = readFileSync(join(ROOT, "mnemos-store", "MEMORY.md"), "utf8");
+    expect(mem).toContain("The quoted bridge needs repairs.");
+    expect(mem).not.toContain("The unquoted toll was approved.");
+  });
+
+  test("a run whose pi is gone doesn't block a new one, a live one does and says so", async () => {
+    const h = harness();
+    (await import("../index.ts")).default(h.pi as any);
+    const gone = Bun.spawn(["true"]);
+    await gone.exited;
+    const start = (sid: string) => h.handlers.before_agent_start!({ messageType: "user", prompt: "research how bridges fail", systemPromptOptions: { sections: {} } }, h.ctx(sid));
+    await ws.writeActiveRun({ sid: "dead", workspace: "/somewhere", started: new Date().toISOString(), pid: gone.pid });
+    expect((await start("fresh"))?.message.customType).toBe("pi-research-autostart");
+    // Another session, while that one is live.
+    expect(await start("other")).toBeUndefined();
+    expect(h.notes.at(-1)).toContain("Another session");
+    // The same session before it has claims, then after.
+    const first = (await ws.readActiveRun())!.workspace;
+    expect(await start("fresh")).toBeUndefined();
+    expect(h.notes.at(-1)).toContain("isn't finished");
+    writeFileSync(join(first, "index.json"), JSON.stringify({ claims: [claim()] }));
+    expect((await start("fresh"))?.message.customType).toBe("pi-research-autostart");
+    expect((await ws.readActiveRun())!.workspace).not.toBe(first);
+    rm(process.env.PI_RESEARCH_ACTIVE_RUN!, { force: true });
   });
 });

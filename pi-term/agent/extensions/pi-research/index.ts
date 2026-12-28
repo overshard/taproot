@@ -2,17 +2,20 @@
 // The extension does scaffolding, state, and handoff; the researching itself is
 // the agent following the injected protocol (browser capture, notes, index.json).
 // Commands: /research <question> [--deep], /research-status, /research-save.
+// "research why is X" in plain words starts a run too.
 // Workspace: ~/research/<YYYY-MM-DD>-<slug>/ (plain data, no git).
 // Active-run marker: ~/research/.active-run.json — pi-mnemos reads it for
 // extractor gating + memory_save ref/conf enforcement during a run.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { readFile, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import {
   RESEARCH_ROOT,
-  type RunIndex,
+  TIER_TARGETS,
+  type ActiveRun,
+  type Tier,
   activeRunExpired,
   clearActiveRun,
   corroboratedClaims,
@@ -23,10 +26,11 @@ import {
   parseResearchTrigger,
   readActiveRun,
   readIndex,
+  runIsLive,
   writeActiveRun,
 } from "./workspace.ts";
-import { buildFence, buildProtocolPrompt } from "./protocol.ts";
-import { findDuplicateOrigins, stripCaptureHeader } from "./dedup.ts";
+import { buildFence, buildProtocolPrompt, buildVerifyPrompt } from "./protocol.ts";
+import { checkClaims, loadCaptures } from "./verify.ts";
 
 const EXT_DIR = dirname(fileURLToPath(import.meta.url));
 
@@ -57,80 +61,77 @@ function currentSid(ctx: { sessionManager: { getSessionId(): string | undefined 
   }
 }
 
-/** Source id -> capture text, for the mechanical independence check. Tolerates
- *  stale file paths in index.json by falling back to the NNN- prefix. */
-async function loadSourceTexts(ws: string, index: RunIndex): Promise<Map<number, string>> {
-  const out = new Map<number, string>();
-  let srcNames: string[] = [];
-  try {
-    srcNames = await readdir(join(ws, "sources"));
-  } catch {
-    return out;
+function isOurs(run: ActiveRun | null, sid: string): run is ActiveRun {
+  return !!run && run.sid === sid && !activeRunExpired(run);
+}
+
+/** Why a new run can't start, or null when it can. This session's own run gives
+ *  way once it has claims, since its report is written by then. */
+async function blockedBy(run: ActiveRun | null, sid: string): Promise<string | null> {
+  if (isOurs(run, sid)) {
+    const res = await readIndex(run.workspace);
+    if (res.ok && res.index.claims.length > 0) return null;
+    return `This session's research run isn't finished, so no new one was started: ${run.workspace}\n/research-save ends it.`;
   }
-  for (const s of index.sources) {
-    try {
-      out.set(s.id, await readFile(join(ws, s.file), "utf8"));
-      continue;
-    } catch {
-      // fall through to prefix lookup
-    }
-    const prefix = String(s.id).padStart(3, "0") + "-";
-    const found = srcNames.find((n) => n.startsWith(prefix) && n.endsWith(".md"));
-    if (found) {
-      try {
-        out.set(s.id, await readFile(join(ws, "sources", found), "utf8"));
-      } catch {
-        // unreadable: source counts as missing
-      }
-    }
+  if (run && runIsLive(run)) {
+    return `Another session has a research run going, so no new one was started: ${run.workspace}\nEnd it there with /research-save or by quitting that pi.`;
   }
-  return out;
+  return null;
+}
+
+async function startRun(question: string, deep: boolean, sid: string): Promise<{ ws: string; tier: Tier; reason: string; message: string }> {
+  const { tier, reason } = gaugeTier(question, { deep });
+  const ws = await createWorkspace(question, tier, reason);
+  await writeActiveRun({ sid, workspace: ws, started: new Date().toISOString() });
+  const message = `Research run started: ${ws}\nTier: ${tier} (~${TIER_TARGETS[tier]} sources) — ${reason}`;
+  return { ws, tier, reason, message };
+}
+
+/** Ends the run on this workspace if it's ours or its pi is gone. A run on
+ *  another workspace is left alone. */
+async function endRun(ws: string, sid: string): Promise<boolean> {
+  const run = await readActiveRun();
+  if (!run || resolve(run.workspace) !== resolve(ws)) return false;
+  if (run.sid !== sid && runIsLive(run)) return false;
+  return clearActiveRun();
 }
 
 export default function (pi: ExtensionAPI) {
+  // Workspaces that were already sent back for quotes, so /research-save asks
+  // once and the second time saves what checks out.
+  const askedForQuotes = new Set<string>();
+
   // Per-turn injection fence during an active run (plan §7). Sections are
   // diffed against what the model already has, so setting the same text every
   // turn costs nothing after the first. When the run ends (marker cleared),
   // the section must be deleted explicitly or it would ride along stale.
-  // Also auto-starts runs from plain prose ("research why is X ...") so the
-  // /research command doesn't have to be typed.
   pi.on("before_agent_start", async (event, ctx) => {
+    const sid = currentSid(ctx);
     try {
-      const sid = currentSid(ctx);
       const run = await readActiveRun();
-      const ours = !!run && run.sid === sid && !activeRunExpired(run);
-
-      if (!ours && event.messageType === "user") {
-        // Another live run (possibly another session) blocks a new one, same
-        // as /research does; expired markers are stale and may be replaced.
-        const blocked = !!run && !activeRunExpired(run);
-        const trig = blocked ? null : parseResearchTrigger(event.prompt ?? "");
-        if (trig) {
-          const { tier, reason } = gaugeTier(trig.question, { deep: trig.deep });
-          const ws = await createWorkspace(trig.question, tier, reason);
-          await writeActiveRun({ sid, workspace: ws, started: new Date().toISOString() });
-          ctx.ui.notify(
-            `Auto-started research run: ${ws}\nTier: ${tier} (~${tier === "quick" ? 4 : tier === "standard" ? 10 : 15} sources) — ${reason}\nFinish with /research-save.`,
-            "info",
-          );
-          event.systemPromptOptions.sections["pi-research"] = buildFence(ws);
+      const trig = event.messageType === "user" ? parseResearchTrigger(event.prompt ?? "") : null;
+      if (trig) {
+        const blocked = await blockedBy(run, sid);
+        if (blocked) {
+          ctx.ui.notify(blocked, "warning");
+        } else {
+          const r = await startRun(trig.question, trig.deep, sid);
+          ctx.ui.notify(r.message, "info");
+          event.systemPromptOptions.sections["pi-research"] = buildFence(r.ws);
           return {
             message: {
               customType: "pi-research-autostart",
-              content: buildProtocolPrompt({ question: trig.question, workspace: ws, tier, tierReason: reason, extDir: EXT_DIR }),
+              content: buildProtocolPrompt({ question: trig.question, workspace: r.ws, tier: r.tier, tierReason: r.reason, extDir: EXT_DIR }),
               display: true,
             },
           };
         }
       }
-
-      if (!ours) {
-        delete event.systemPromptOptions.sections["pi-research"];
-        return;
-      }
-      event.systemPromptOptions.sections["pi-research"] = buildFence(run!.workspace);
-    } catch {
-      // fences never block the run
+      if (isOurs(run, sid)) event.systemPromptOptions.sections["pi-research"] = buildFence(run.workspace);
+      else delete event.systemPromptOptions.sections["pi-research"];
+    } catch (e) {
+      // A problem here must never stop the prompt itself.
+      ctx.ui.notify(`research: ${(e as Error).message}`, "error");
     }
   });
 
@@ -153,23 +154,14 @@ export default function (pi: ExtensionAPI) {
           ctx.ui.notify("usage: /research <question> [--deep]", "info");
           return;
         }
-        const existing = await readActiveRun();
-        if (existing && !activeRunExpired(existing)) {
-          ctx.ui.notify(
-            `A research run is already active: ${existing.workspace}\n` +
-              `Finish it with /research-save (or wait out the 24h marker expiry to start a new one).`,
-            "info",
-          );
+        const blocked = await blockedBy(await readActiveRun(), currentSid(ctx));
+        if (blocked) {
+          ctx.ui.notify(blocked, "info");
           return;
         }
-        const { tier, reason } = gaugeTier(question, { deep });
-        const ws = await createWorkspace(question, tier, reason);
-        await writeActiveRun({ sid: currentSid(ctx), workspace: ws, started: new Date().toISOString() });
-        ctx.ui.notify(
-          `Research run started: ${ws}\nTier: ${tier} (~${tier === "quick" ? 4 : tier === "standard" ? 10 : 15} sources) — ${reason}`,
-          "info",
-        );
-        await pi.sendUserMessage(buildProtocolPrompt({ question, workspace: ws, tier, tierReason: reason, extDir: EXT_DIR }));
+        const r = await startRun(question, deep, currentSid(ctx));
+        ctx.ui.notify(r.message, "info");
+        await pi.sendUserMessage(buildProtocolPrompt({ question, workspace: r.ws, tier: r.tier, tierReason: r.reason, extDir: EXT_DIR }));
       } catch (e) {
         // Workspace creation, marker writes, or message send failed: surface it
         // instead of dying silently, and clear a half-written marker so the run
@@ -223,8 +215,8 @@ export default function (pi: ExtensionAPI) {
           isActiveHere
             ? "yes (this session)"
             : run && run.workspace === ws
-              ? activeRunExpired(run)
-                ? `no (stale marker from session ${run.sid.slice(0, 8)}, expired)`
+              ? !runIsLive(run)
+                ? `no (stale marker from session ${run.sid.slice(0, 8)}, which is expired or gone)`
                 : `yes (session ${run.sid.slice(0, 8)}, not this one)`
               : "no"
         }`,
@@ -254,7 +246,7 @@ export default function (pi: ExtensionAPI) {
       const claims = corroboratedClaims(idx);
       if (claims.length === 0) {
         // Run end even with nothing to save: the marker must not stick.
-        const clearedEmpty = await clearActiveRun(currentSid(ctx));
+        const clearedEmpty = await endRun(ws, currentSid(ctx));
         ctx.ui.notify(
           `research-save: no corroborated claims in ${ws} (need status "corroborated" with >=2 source ids)` +
             (clearedEmpty ? "\nRun marker cleared — run complete." : ""),
@@ -267,26 +259,34 @@ export default function (pi: ExtensionAPI) {
         ctx.ui.notify("research-save: pi-mnemos store.ts not found (expected under ~/.pi/agent/extensions/pi-mnemos/)", "error");
         return;
       }
-      // Mechanical independence: group captured sources by shingle origin;
-      // a claim needs >=2 sources in >=2 distinct origin groups.
-      const sourceTexts = await loadSourceTexts(ws, idx);
-      const dupes = findDuplicateOrigins(
-        [...sourceTexts.entries()].map(([id, text]) => ({ name: String(id), text: stripCaptureHeader(text) })),
-      );
-      const originOf = new Map<string, number>();
-      dupes.groups.forEach((g, gi) => g.files.forEach((f) => originOf.set(f, gi)));
       const sid = currentSid(ctx);
+      const checks = checkClaims(claims, await loadCaptures(ws, idx));
+      // Quotes are missing, so have the agent reread its sources before anything
+      // goes into memory. The run stays open until the next /research-save.
+      const key = resolve(ws);
+      const unquoted = claims.filter((c) => !c.evidence?.length);
+      if (unquoted.length > 0 && !askedForQuotes.has(key)) {
+        askedForQuotes.add(key);
+        ctx.ui.notify(
+          `research-save: ${unquoted.length} of ${claims.length} corroborated claims have no quotes yet, so nothing was saved.\n` +
+            "They're being checked against their sources. Run /research-save again after that.",
+          "info",
+        );
+        // An older workspace gets the run's rules back while its pages are reread.
+        if (!run || !runIsLive(run)) await writeActiveRun({ sid, workspace: ws, started: new Date().toISOString() });
+        // Not a user message, or pi-mnemos would look for facts about Isaac in it.
+        await pi.sendMessage(
+          { customType: "pi-research-verify", content: buildVerifyPrompt({ workspace: ws, claims, extDir: EXT_DIR }), display: true },
+          { triggerTurn: true, deliverAs: "followUp" },
+        );
+        return;
+      }
+      askedForQuotes.delete(key);
       const saved: string[] = [];
       const skipped: string[] = [];
-      for (const c of claims) {
-        const present = c.sources.filter((id) => sourceTexts.has(id));
-        if (present.length < 2) {
-          skipped.push(`${c.id}: only ${present.length}/${c.sources.length} cited sources have capture files`);
-          continue;
-        }
-        const origins = new Set(present.map((id) => originOf.get(String(id)) ?? `solo-${id}`));
-        if (origins.size < 2) {
-          skipped.push(`${c.id}: all ${present.length} cited sources are one origin (circular citation)`);
+      for (const { claim: c, ok, reason } of checks) {
+        if (!ok) {
+          skipped.push(`${c.id}: ${reason}`);
           continue;
         }
         const conf = c.confidence === "high" || c.confidence === "med" || c.confidence === "low" ? c.confidence : "med";
@@ -306,13 +306,12 @@ export default function (pi: ExtensionAPI) {
           skipped.push(`${c.id}: ${(e as Error).message}`);
         }
       }
-      // Run end: clear this session's marker (plan §6.2: removed at run end).
-      const cleared = await clearActiveRun(sid);
+      const cleared = await endRun(ws, sid);
       const lines = [
         `research-save: ${ws}`,
         ...saved.map((s) => `SAVED ${s}`),
         ...skipped.map((s) => `skipped ${s}`),
-        cleared ? "Run marker cleared — run complete." : "No active marker for this session (already ended).",
+        cleared ? "Run marker cleared — run complete." : "No active run on this workspace.",
       ];
       ctx.ui.notify(lines.join("\n"), saved.length ? "info" : "warning");
     },
