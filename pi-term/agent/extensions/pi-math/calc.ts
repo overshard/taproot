@@ -1,18 +1,26 @@
-// pi-math core: exact arithmetic via mathjs BigNumber.
-// Pure module (no pi imports) so it is unit-testable standalone,
-// like pi-mnemos' store.ts/extract.ts split.
+// The maths itself, with no pi in it. Nothing here limits time or memory, so
+// pi goes through run.ts, which does this in a process it can stop.
+//
+// Every sum is done twice, with 400 and 500 digits. When the two disagree in the
+// 34 digits that get shown, the answer can't be trusted and it's an error.
 import { create, all } from "mathjs";
+import { preprocess, wordsIn } from "./percent.ts";
 
 export const MAX_EXPRESSION_LENGTH = 256;
 export const MAX_BATCH_SIZE = 32;
+export const MAX_RESULT_LENGTH = 2000;
+const SHOWN_DIGITS = 34;
+/** Whole numbers are shown in full up to this many digits. */
+const FULL_INTEGER_DIGITS = 100;
 
 export interface CalcResult {
-	/** The expression as given (trimmed), echoed back verbatim. */
+	/** The expression as given, without spaces around it or a ; at the end. */
 	expression: string;
-	/** Formatted result string (BigNumber formatting, no float artifacts). */
 	result: string;
 	/** "number" | "complex" | "unit" | "matrix" | "boolean" | "string" | ... */
 	resultType: string;
+	/** Whether the result was rounded to be shown. */
+	rounded: boolean;
 }
 
 export interface BatchEntry extends CalcResult {
@@ -20,98 +28,53 @@ export interface BatchEntry extends CalcResult {
 	error?: string;
 }
 
-// mathjs instance created once at module load. Note: plain
-// `create({ number: "BigNumber" })` throws — must create(all) then .config().
-const math = create(all);
-math.config({ number: "BigNumber", precision: 34 });
+// These change how later sums come out, run text as code, or give a new answer every time.
+const BLOCKED = new Set([
+	"config", "import", "createUnit", "splitUnit", "parser", "parse", "compile", "evaluate", "chain",
+	"reviver", "replacer", "help", "simplify", "simplifyCore", "simplifyConstant", "derivative", "rationalize",
+	"resolve", "symbolicEqual", "leafCount", "random", "randomInt", "pickRandom", "distribution",
+]);
+
+function engine(digits: number): any {
+	const math: any = create(all!, {});
+	// The defaults call numbers equal when they only differ after 12 digits.
+	math.config({ number: "BigNumber", precision: digits, relTol: 1e-300, absTol: 1e-300 });
+
+	// Whole numbers longer than the precision have lost their last digits. That's
+	// fine to show rounded, but not to take a remainder or a small difference of.
+	const tooBig = (x: any) => math.isBigNumber(x) && x.e >= digits && x.precision() >= digits - 5;
+	const lost = () => new Error(`that has numbers over ${digits} digits long, so the answer would be wrong. Use python`);
+	const { mod, add, subtract } = math;
+	const careful =
+		(fn: (...args: any[]) => any) =>
+		(...args: any[]) => {
+			const out = fn(...args);
+			const big = args.find(tooBig);
+			if (big && math.isBigNumber(out) && out.e < big.e - digits + 40) throw lost();
+			return out;
+		};
+	math.import(
+		{
+			mod: (a: any, b: any) => {
+				if (tooBig(a) || tooBig(b)) throw lost();
+				return mod(a, b);
+			},
+			add: careful(add),
+			subtract: careful(subtract),
+		},
+		{ override: true },
+	);
+	return math;
+}
+const math = engine(400);
+const check = engine(500);
 
 const SYNTAX_HINT =
 	"Hint: rewrite using ^ for power, * for multiply, parentheses for grouping. " +
 	"For time conversions use full unit names (second, minute, hour), never min/sec.";
 
-// mathjs has no `of` operator: `15% of 240` -> "Undefined symbol of".
-// Rewrite `X% of Y` as `(X/100)*Y`. The base X may be:
-// - a parenthesized group with one nesting level: `(1+2)`, `(1+(2*3))`
-// - a function call or symbol: `sqrt(16)`, `factorial(4)`, `pi`, `e`
-// - a decimal (`18.5`, `.5`) or integer (`15`)
-// Modulo is untouched: `15 % 4` has no "of". Limitation: mixed bases like
-// `2²% of 100` grab only the last token — wrap explicitly: `(2²)% of 100`.
-const PERCENT_OF_RE = /(\((?:[^()]|\([^()]*\))*\)|[a-zA-Z_]\w*(?:\((?:[^()]|\([^()]*\))*\))?|\d+(?:\.\d+)?|\.\d+)\s*%\s*of\s*/g;
-
-// Split an expression into alternating unquoted/quoted segments so string
-// literals ('a;b', "50% of x") are neither statement separators nor
-// percent-of rewrite targets. Tracks backslash escapes inside quotes.
-interface Segment {
-	text: string;
-	quoted: boolean;
-}
-
-function splitSegments(expr: string): Segment[] {
-	const segs: Segment[] = [];
-	let buf = "";
-	let quote: string | null = null;
-	let escaped = false;
-	for (const ch of expr) {
-		if (quote !== null) {
-			buf += ch;
-			if (escaped) escaped = false;
-			else if (ch === "\\") escaped = true;
-			else if (ch === quote) {
-				quote = null;
-				segs.push({ text: buf, quoted: true });
-				buf = "";
-			}
-		} else if (ch === "'" || ch === '"') {
-			if (buf) segs.push({ text: buf, quoted: false });
-			buf = ch;
-			quote = ch;
-			escaped = false;
-		} else {
-			buf += ch;
-		}
-	}
-	if (buf) segs.push({ text: buf, quoted: false });
-	return segs;
-}
-
-export function preprocessPercentOf(expr: string): string {
-	return splitSegments(expr)
-		.map((seg) => (seg.quoted ? seg.text : seg.text.replace(PERCENT_OF_RE, "($1/100)*")))
-		.join("");
-}
-
-// Unicode math symbols -> mathjs ASCII equivalents. Models and users type
-// π, ×, ÷, −, √, ², ³, ·; mathjs only knows ASCII. Quote-aware: string
-// literals keep their characters. Note `√9` -> `sqrt9` still needs parens
-// (`√(9)`); the syntax hint covers that.
-const UNICODE_MAP: [string, string][] = [
-	["×", "*"], // multiplication sign
-	["·", "*"], // middle dot
-	["÷", "/"], // division sign
-	["−", "-"], // minus sign (U+2212)
-	["π", "pi"],
-	["√", "sqrt"],
-	["²", "^2"],
-	["³", "^3"],
-];
-
-function normalizeUnicode(expr: string): string {
-	return splitSegments(expr)
-		.map((seg) => {
-			if (seg.quoted) return seg.text;
-			let out = seg.text;
-			for (const [from, to] of UNICODE_MAP) out = out.split(from).join(to);
-			return out;
-		})
-		.join("");
-}
-
-// mathjs evaluates multiple statements separated by `;` or newline
-// (`a = 1; b = 2` -> [2], `a = 1\nb = 2\na + b` -> [1, 2, 3]). MVP keeps one
-// expression: reject top-level separators. A `;` inside brackets is a matrix
-// row separator (`[1,2;3,4] * 2`) and stays allowed; so are `;` and newlines
-// inside string literals. A single trailing `;` (`2+3;`) is one statement in
-// mathjs and is stripped by evaluate() before this check.
+// mathjs would run several statements and give back a list. A ; inside brackets
+// is a matrix row and stays.
 function rejectMultiStatement(expr: string): void {
 	let depth = 0;
 	let quote: string | null = null;
@@ -139,13 +102,8 @@ function rejectMultiStatement(expr: string): void {
 	}
 }
 
-// math.typeOf on the created instance returns "BigNumber" | "Complex" |
-// "Unit" | "DenseMatrix" | "boolean" | "string" | ... (math.type does not
-// exist on created instances — verified live 2026-12-28).
 const TYPE_MAP: Record<string, string> = {
 	BigNumber: "number",
-	// decimal.js constructor name fallback (used when typeOf is unavailable):
-	Decimal: "number",
 	Complex: "complex",
 	Unit: "unit",
 	DenseMatrix: "matrix",
@@ -153,27 +111,27 @@ const TYPE_MAP: Record<string, string> = {
 };
 
 export function classify(result: unknown): string {
-	let raw: string;
-	try {
-		raw = (math as { typeOf?: (x: unknown) => string }).typeOf?.(result) ?? "";
-	} catch {
-		raw = "";
-	}
-	if (!raw) raw = (result as { constructor?: { name?: string } })?.constructor?.name ?? typeof result;
-	return TYPE_MAP[raw] ?? String(raw).toLowerCase();
+	const raw = math.typeOf(result) as string;
+	return TYPE_MAP[raw] ?? raw.toLowerCase();
+}
+
+/** Below this it's what's left of a sum that should come to zero, like sin(pi). */
+const isDust = (x: any) => math.isBigNumber(x) && !x.isZero() && x.e < -300;
+
+function show(value: any, digits: number): string {
+	if (typeof value === "string") return value;
+	if (math.isBigNumber(value) && value.isInteger() && value.e < FULL_INTEGER_DIGITS) return value.toFixed();
+	// Complex numbers and a few functions only have ordinary 15 digit precision.
+	const ordinary = typeof value === "number" || math.isComplex(value);
+	const text: string = math.format(value, { precision: ordinary ? Math.min(digits, 15) : digits, lowerExp: -7, upperExp: SHOWN_DIGITS });
+	return math.isMatrix(value) ? text.replace(/,\s+/g, ",") : text;
 }
 
 export function evaluate(expression: string): CalcResult {
 	let expr = expression.trim();
-	// A trailing `;` is a single statement in mathjs (`2+3;` -> 5), not a
-	// multi-statement marker; strip it (repeatedly) instead of rejecting.
-	// Safe quote-wise: a `;` inside a string literal is followed by the
-	// closing quote, so expr can only end in `;` if it is a real separator.
+	// A ; at the end is still one statement.
 	while (expr.endsWith(";")) expr = expr.slice(0, -1).trimEnd();
-	if (!expr) {
-		throw new Error("calc: empty expression — provide something to compute.");
-	}
-	expr = normalizeUnicode(expr);
+	if (!expr) throw new Error("calc: empty expression, so provide something to compute.");
 	if (expr.length > MAX_EXPRESSION_LENGTH) {
 		throw new Error(
 			`calc: expression is ${expr.length} chars (max ${MAX_EXPRESSION_LENGTH}). ` +
@@ -182,37 +140,56 @@ export function evaluate(expression: string): CalcResult {
 		);
 	}
 	rejectMultiStatement(expr);
-	const processed = preprocessPercentOf(expr);
 
-	let raw: unknown;
+	let a: any;
+	let b: any;
 	try {
-		raw = math.evaluate(processed);
+		const blocked = wordsIn(expr).find((w) => BLOCKED.has(w));
+		if (blocked) throw new Error(`${blocked} isn't available in calc`);
+		const processed = preprocess(expr);
+		a = math.evaluate(processed, {});
+		b = check.evaluate(processed, {});
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
 		throw new Error(`calc: ${msg}\n${SYNTAX_HINT}`);
 	}
+	if (typeof a === "function") throw new Error("calc: that's a function and not a number, so write the sum out.");
 
-	const resultType = classify(raw);
-	let text = String(raw);
-	// Normalize matrix formatting "[[2, 4], [6, 8]]" -> "[[2,4],[6,8]]".
-	// Only matrices get commas in their string form, so this is safe.
-	if (resultType === "matrix") text = text.replace(/,\s+/g, ",");
-	return { expression: expr, result: text, resultType };
+	let rounded = false;
+	const clean = (x: any): any => {
+		if (math.isMatrix(x)) return math.map(x, (v: any) => clean(v));
+		if (!isDust(x)) return x;
+		rounded = true;
+		return math.bignumber(0);
+	};
+	if (math.isMatrix(a) || (isDust(a) && isDust(b) && !a.eq(b.toString()))) {
+		a = clean(a);
+		b = clean(b);
+	}
+
+	const result = show(a, SHOWN_DIGITS);
+	if (result !== show(b, SHOWN_DIGITS))
+		throw new Error("calc: this needs more digits than calc has, so the answer would be wrong. Use python for it.");
+	if (result.length > MAX_RESULT_LENGTH)
+		throw new Error(`calc: the result is ${result.length} characters (max ${MAX_RESULT_LENGTH}). Ask for less of it.`);
+	const ordinary = typeof a === "number" ? !Number.isInteger(a) : math.isComplex(a) && !(Number.isInteger(a.re) && Number.isInteger(a.im));
+	return {
+		expression: expr,
+		result,
+		resultType: classify(a),
+		rounded: rounded || ordinary || result !== show(a, 300),
+	};
 }
 
-// Batch mode (Phase 3): evaluate every expression, per-entry errors instead
-// of failing the whole call, so the model can retry only the bad ones.
-export function evaluateBatch(expressions: string[]): BatchEntry[] {
-	return expressions.map((e) => {
-		try {
-			return evaluate(e);
-		} catch (err) {
-			return {
-				expression: e.trim(),
-				result: "",
-				resultType: "error",
-				error: err instanceof Error ? err.message : String(err),
-			};
-		}
-	});
+/** One result, with a failure in it and not thrown. */
+export function tryEvaluate(expression: string): BatchEntry {
+	try {
+		return evaluate(expression);
+	} catch (err) {
+		return failed(expression, err instanceof Error ? err.message : String(err));
+	}
+}
+
+export function failed(expression: string, error: string): BatchEntry {
+	return { expression: expression.trim(), result: "", resultType: "error", rounded: false, error };
 }

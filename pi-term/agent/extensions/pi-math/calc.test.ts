@@ -2,7 +2,9 @@
 // plus guardrail, batch, and error-hint coverage.
 // Ground-truth values live-verified on Bun with mathjs 15.3.0 (2026-12-28).
 import { describe, expect, test } from "bun:test";
-import { classify, evaluate, evaluateBatch, preprocessPercentOf, MAX_EXPRESSION_LENGTH } from "./calc.ts";
+import { classify, evaluate, tryEvaluate } from "./calc.ts";
+import { preprocess } from "./percent.ts";
+import { calculate } from "./run.ts";
 
 describe("exact decimal arithmetic (BigNumber)", () => {
 	test("0.1 + 0.2 is exactly 0.3, not 0.30000000000000004", () => {
@@ -36,8 +38,8 @@ describe("roots, powers, factorials", () => {
 		// True: 1.41421356237309504880168872420969807856967187537694...
 		expect(evaluate("sqrt(2)").result).toBe("1.414213562373095048801688724209698");
 	});
-	test("2^100 exact in e-notation", () => {
-		expect(evaluate("2^100").result).toBe("1.267650600228229401496703205376e+30");
+	test("2^100 in full", () => {
+		expect(evaluate("2^100").result).toBe("1267650600228229401496703205376");
 	});
 	test("7! = 5040", () => {
 		expect(evaluate("7!").result).toBe("5040");
@@ -49,9 +51,9 @@ describe("roots, powers, factorials", () => {
 
 describe("percent-of preprocessor", () => {
 	test("preprocessPercentOf rewrites X% of Y", () => {
-		expect(preprocessPercentOf("15% of 240")).toBe("(15/100)*240");
-		expect(preprocessPercentOf("50 % of 200 + 10")).toBe("(50/100)*200 + 10");
-		expect(preprocessPercentOf("15 % 4")).toBe("15 % 4"); // modulo untouched
+		expect(preprocess("15% of 240")).toBe("((15/100)*(240))");
+		expect(preprocess("50 % of 200 + 10")).toBe("((50/100)*(200))+10");
+		expect(preprocess("15 % 4")).toBe("15 % 4"); // modulo untouched
 	});
 	test("15% of 240 = 36", () => {
 		expect(evaluate("15% of 240").result).toBe("36");
@@ -195,14 +197,14 @@ describe("guardrails", () => {
 
 describe("batch mode", () => {
 	test("evaluates all, per-entry errors do not fail the batch", () => {
-		const entries = evaluateBatch(["0.1 + 0.2", "bogus(", "7!"]);
+		const entries = ["0.1 + 0.2", "bogus(", "7!"].map(tryEvaluate);
 		expect(entries).toHaveLength(3);
 		expect(entries[0].result).toBe("0.3");
 		expect(entries[1].error).toContain("calc:");
 		expect(entries[2].result).toBe("5040");
 	});
 	test("batch entries echo their expressions", () => {
-		const entries = evaluateBatch(["15% of 240"]);
+		const entries = ["15% of 240"].map(tryEvaluate);
 		expect(entries[0].expression).toBe("15% of 240");
 		expect(entries[0].result).toBe("36");
 	});
@@ -245,8 +247,8 @@ describe("bug-hunt r1: string literals", () => {
 		expect(evaluate("'50% of x'").result).toBe("50% of x");
 	});
 	test("preprocessPercentOf leaves quoted segments alone", () => {
-		expect(preprocessPercentOf("'50% of x'")).toBe("'50% of x'");
-		expect(preprocessPercentOf("50% of 'x'")).toBe("(50/100)*'x'");
+		expect(preprocess("'50% of x'")).toBe("'50% of x'");
+		expect(preprocess("50% of 'x'")).toBe("((50/100)*('x'))");
 	});
 	test("double-quoted strings work", () => {
 		expect(evaluate('"abc"').result).toBe("abc");
@@ -269,9 +271,6 @@ describe("bug-hunt r1: trailing semicolon", () => {
 });
 
 describe("bug-hunt r1: classify", () => {
-	test("Decimal constructor fallback maps to number", () => {
-		expect(classify({ constructor: { name: "Decimal" } })).toBe("number");
-	});
 	test("known typeOf names pass through", () => {
 		expect(classify(true)).toBe("boolean");
 		expect(classify("x")).toBe("string");
@@ -307,7 +306,7 @@ describe("bug-hunt r2: unicode math symbols", () => {
 		expect(evaluate("'π×2'").result).toBe("π×2");
 	});
 	test("unicode percent-of composes: 15% of π", () => {
-		expect(evaluate("15% of π").result).toBe("0.4712388980384689857693965074919255");
+		expect(evaluate("15% of π").result).toBe("0.4712388980384689857693965074919254");
 	});
 });
 
@@ -379,5 +378,83 @@ describe("bug-hunt r3: behavior locks", () => {
 	});
 	test("leading-dot percent with no spaces at all: .5%of 200", () => {
 		expect(evaluate(".5%of 200").result).toBe("1");
+	});
+});
+
+// ── From Claude's review (2026-12-28): each of these gave a wrong answer ──
+describe("review: wrong answers", () => {
+	for (const [expr, want] of [
+		["100 / 50% of 200", "1"],
+		["2²% of 100", "4"],
+		["2^2% of 100", "4"],
+		["2^-1% of 100", "0.5"],
+		["3!% of 100", "6"],
+		["10% of 5!", "12"],
+		["10% of 2^3", "0.8"],
+		["10% of -50", "-5"],
+		["10% of sqrt(16)", "0.4"],
+		["10% of 2 pi / pi", "0.2"],
+		["100 - 10% of 50 * 2", "90"],
+		["100 / 50% of 5 km", "40 km^-1"],
+		["max(10% of 50, 3)", "5"],
+		["10²³", "100000000000000000000000"],
+		["2⁻²", "0.25"],
+		["2²³", "8388608"],
+		["2^200 % 7", "4"],
+		["2^1000 % 7", "2"],
+		["12345678901234567891 == 12345678901234567890", "false"],
+		["12345678901234567891 > 12345678901234567890", "true"],
+		["0.1 + 0.2 == 0.3", "true"],
+		["1/3*3 == 1", "true"],
+		["floor(2.9999999999999)", "2"],
+		["ceil(2.0000000000001)", "3"],
+		["floor(1/3*3)", "1"],
+		["1/3*3", "1"],
+		["sin(pi)", "0"],
+		["log10(1000)", "3"],
+		["2^200 - (2^200 - 1)", "1"],
+	] as const)
+		test(`${expr} = ${want}`, () => expect(evaluate(expr).result).toBe(want));
+
+	test("a sum past its digits is an error and not a guess", () => {
+		expect(() => evaluate("2^5000 % 7")).toThrow(/digits/);
+		expect(() => evaluate("2^2000 - (2^2000 - 1)")).toThrow(/digits/);
+	});
+	test("rounding is flagged and exact results aren't", () => {
+		for (const e of ["1/3", "pi", "2^10000", "sqrt(2)", "e^(i*pi/3)", "[1/3, 1]"]) expect([e, evaluate(e).rounded]).toEqual([e, true]);
+		for (const e of ["0.1+0.2", "2^100", "1/4", "sqrt(-4)", "5 miles to km", "[1,2]", "true"]) expect([e, evaluate(e).rounded]).toEqual([e, false]);
+	});
+	test("words that only start with of, and plain percents, are left alone", () => {
+		expect(preprocess("5 % offset")).toBe("5 % offset");
+		expect(evaluate("100 + 10%").result).toBe("110");
+		expect(() => evaluate("% of 5")).toThrow(/calc:/);
+		expect(() => evaluate("5% of")).toThrow(/calc:/);
+	});
+});
+
+describe("review: blocked functions", () => {
+	for (const e of ["config({number:'number'})", "createUnit('foo')", "import({a:1})", "evaluate('1')", "parse('1')", "random()", "simplify('x+x')", "parser()"])
+		test(e, () => expect(() => evaluate(e)).toThrow(/isn't available/));
+	test("a function isn't a result", () => expect(() => evaluate("f(x) = x")).toThrow(/function/));
+	test("nothing carries over", () => expect(evaluate("0.1 + 0.2").result).toBe("0.3"));
+});
+
+describe("review: limits", () => {
+	test("a sum that never ends is stopped, and the others still answer", async () => {
+		const start = Date.now();
+		const r = await calculate(["1+1", "factorial(100000000)", "2+2"], { sumMs: 1500 });
+		expect(r.map((x) => x.result)).toEqual(["2", "", "4"]);
+		expect(r[1]!.error).toMatch(/too long|too much memory/);
+		expect(Date.now() - start).toBeLessThan(8000);
+	}, 15000);
+	test("a huge result is refused", async () => {
+		const [r] = await calculate(["1:3000"]);
+		expect(r!.error).toContain("characters");
+		expect((await calculate(["ones(20000,20000)"]))[0]!.error).toBeDefined();
+	}, 15000);
+	test("Escape stops it", async () => {
+		const stop = new AbortController();
+		setTimeout(() => stop.abort(), 500);
+		await expect(calculate(["factorial(100000000)"], { signal: stop.signal })).rejects.toThrow("stopped");
 	});
 });

@@ -1,15 +1,14 @@
-// pi-math: verifiable math for pi. One `calc` tool backed by mathjs
-// BigNumber (34 significant digits) with unit support, a `% of`
-// preprocessor, single-expression guardrails, and an echoed-back result so
-// the model reports exactly what was computed.
-//
-// Phases: 1 = MVP tool, 2 = hardening (error hints, unit-collision docs),
-// 3 = polish (batch mode, themed renderers, /calc-on /calc-off).
+// pi-math: one `calc` tool on mathjs, so pi works numbers out and doesn't guess them.
+// The result comes back next to the expression, with = when it's exact and ≈ when
+// it was rounded.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { Text } from "@earendil-works/pi-tui";
 
-import { evaluate, evaluateBatch, MAX_BATCH_SIZE, type BatchEntry } from "./calc.ts";
+import { MAX_BATCH_SIZE, type BatchEntry } from "./calc.ts";
+import { calculate } from "./run.ts";
+
+const line = (r: BatchEntry) => `${r.expression} ${r.rounded ? "≈" : "="} ${r.result}`;
 
 const CALC_PARAMS = Type.Object({
 	expression: Type.Optional(
@@ -29,15 +28,15 @@ const CALC_PARAMS = Type.Object({
 });
 
 const CALC_DESCRIPTION =
-	"Evaluate math exactly with BigNumber arithmetic (34 significant digits) and units. " +
-	"Supports: + - * / ^ % (modulo), percent-of ('15% of 240'), parentheses, sqrt, " +
-	"factorial (7!), min/max/round/abs, trig in radians, log/exp, constants pi/e, " +
+	"Evaluate math with up to 34 significant digits, and units. = means the result is exact and ≈ means it was rounded. " +
+	"Supports: + - * / ^ % (modulo), percent-of ('15% of 240', worked out before * and /), parentheses, sqrt, " +
+	"factorial (7!), min/max/round/abs, trig in radians, log(x) is the natural log and log10(x) or log(x, base) the others, exp, constants pi/e, " +
 	"complex numbers ('sqrt(-4)' -> 2i), matrices ('[1,2;3,4] * 2'), unit arithmetic " +
 	"and conversion ('5 miles to km', '2.5 hours to minutes'). " +
 	"Time conversions need FULL unit names: '5 second to minute', never 'min'/'sec' " +
 	"(they collide with the minute function and secant). " +
 	"One expression per call via 'expression', or several via 'expressions' (batch). " +
-	"NOT for equation solving, derivatives, integrals, statistics over datasets, or " +
+	"NOT for equation solving, derivatives, integrals, statistics over datasets, random numbers, or " +
 	"symbolic math — use bash with python for those. " +
 	"The result is echoed with the expression; report it verbatim.";
 
@@ -52,11 +51,11 @@ export default function piMathExtension(pi: ExtensionAPI) {
 		name: "calc",
 		label: "Calc",
 		description: CALC_DESCRIPTION,
-		promptSnippet: "Evaluate math expressions exactly (BigNumber precision, units).",
+		promptSnippet: "Work out math, percentages and unit conversions.",
 		promptGuidelines: CALC_GUIDELINES,
 		parameters: CALC_PARAMS,
 
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+		async execute(_toolCallId, params, signal) {
 			const { expression, expressions } = params;
 			const hasExpr = typeof expression === "string";
 			const hasBatch = Array.isArray(expressions);
@@ -75,11 +74,11 @@ export default function piMathExtension(pi: ExtensionAPI) {
 				if (expressions.length > MAX_BATCH_SIZE) {
 					throw new Error(`calc: batch of ${expressions.length} expressions exceeds max ${MAX_BATCH_SIZE}.`);
 				}
-				const entries = evaluateBatch(expressions);
+				const entries = await calculate(expressions, { signal });
 				const lines = entries.map((e, i) =>
 					e.error
 						? `${i + 1}. ${e.expression} → ERROR: ${e.error}`
-						: `${i + 1}. ${e.expression} = ${e.result}`,
+						: `${i + 1}. ${line(e)}`,
 				);
 				return {
 					content: [{ type: "text", text: `calc (${entries.length} expressions):\n${lines.join("\n")}` }],
@@ -87,10 +86,11 @@ export default function piMathExtension(pi: ExtensionAPI) {
 				};
 			}
 
-			const r = evaluate(expression as string);
+			const [r] = await calculate([expression as string], { signal });
+			if (r!.error) throw new Error(r!.error);
 			return {
-				content: [{ type: "text", text: `calc: ${r.expression} = ${r.result}` }],
-				details: { results: [r] satisfies BatchEntry[] },
+				content: [{ type: "text", text: `calc: ${line(r!)}` }],
+				details: { results: [r!] },
 			};
 		},
 
@@ -114,7 +114,7 @@ export default function piMathExtension(pi: ExtensionAPI) {
 				const r = results[0];
 				if (r.error) return new Text(theme.fg("error", `calc: ${r.expression} → ${r.error}`), 0, 0);
 				return new Text(
-					theme.fg("success", `= ${r.result}`) + theme.fg("dim", ` (${r.resultType})`),
+					theme.fg("success", `${r.rounded ? "≈" : "="} ${r.result}`) + theme.fg("dim", ` (${r.resultType})`),
 					0,
 					0,
 				);
@@ -122,7 +122,7 @@ export default function piMathExtension(pi: ExtensionAPI) {
 			const lines = results.map((r, i) =>
 				r.error
 					? theme.fg("error", `${i + 1}. ${r.expression} → ${r.error.split("\n")[0]}`)
-					: theme.fg("success", `${i + 1}. ${r.expression} = ${r.result}`),
+					: theme.fg("success", `${i + 1}. ${line(r)}`),
 			);
 			return new Text(lines.join("\n"), 0, 0);
 		},
