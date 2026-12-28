@@ -79,6 +79,16 @@ swap=0
 memory=32GB
 ```
 
+## Two sessions at once
+
+Strata answers one request at a time, so a second pi session waits for the first
+one's current reply. Going between them takes a few seconds, since Strata saves
+each conversation to `~/strata-data/conversation-spill` in pi's home, up to 32GB.
+They stay there after a restart, and it's safe to delete with pi stopped.
+
+Each switch writes the whole conversation, about 1.4GB at 75k tokens. That's fine
+for side questions, but two big sessions going all night adds up on the SSD.
+
 ## Backups
 
 `D:\pi-term` holds `models`, `strata`, `dflash2`, `tools` and a dated copy of the

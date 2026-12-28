@@ -369,6 +369,10 @@ done
 #
 # pcie-frac is set because Strata otherwise times the CPU on the first request, and
 # if anything else is busy right then it runs at about 60% speed until a restart.
+#
+# Strata only holds one conversation at a time. The conversation settings save the
+# others to the SSD, so going between two pi sessions doesn't read them again. The
+# RAM they get is small on purpose, since there isn't any to spare.
 # ============================================================================
 
 make_preset() {
@@ -389,6 +393,8 @@ make_preset() {
             --api-key "$(cat ~/.config/strata/api-key)" --set expert-cache=1228 \
             --set kv-resident=16384 --set draft-conf=0.5 --set pcie-frac=0.20 \
             --set adapt-every=2 --set adapt-swaps=192 --set adapt-decay=0.92 \
+            --set conversation-cache-mib=1024 --set conversation-cache-min-free-mib=512 \
+            --set conversation-spill-persist=on --set conversation-spill-idle-s=0 \
             --set STRATA_ARENA_RAM_WAIT_S=0 --set STRATA_RAM_KEEP_GIB=0 --set STRATA_RESIDENT_HEADROOM_GIB=2 \
             --save-preset qwen4-heretic --tune skip --yes --no-tui
             strata launch --stop --preset qwen4-heretic'
@@ -396,7 +402,7 @@ make_preset() {
 }
 
 step "the model is ready to start"
-check 'as_pi "jq -e \".extra | .[\\\"--expert-cache\\\"] == \\\"1228\\\" and .[\\\"--pcie-frac\\\"] == \\\"0.20\\\"\" ~/.config/strata/launch-presets/qwen4-heretic.json"'
+check 'as_pi "jq -e \".extra | .[\\\"--expert-cache\\\"] == \\\"1228\\\" and .[\\\"--pcie-frac\\\"] == \\\"0.20\\\" and .[\\\"--conversation-spill-persist\\\"] == \\\"on\\\"\" ~/.config/strata/launch-presets/qwen4-heretic.json"'
 fix 'make_preset'
 
 
