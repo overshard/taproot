@@ -10,6 +10,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $url = 'http://127.0.0.1:8096'
 $media = 'D:\Media'
+$folders = 'Movies', 'Shows', 'Audiobooks', 'Incoming'
 $rule = 'Jellyfin-Home'
 $service = 'JellyfinServer'
 $program = Join-Path $env:ProgramFiles 'Jellyfin\Server'
@@ -85,18 +86,18 @@ function Setup {
     $login = $null
     if ($Mode -eq 'fix' -and -not (Info).StartupWizardCompleted) { $login = Ask-Login }
 
-    Step "$media has Movies and Shows, and Jellyfin can only read it" {
+    Step "$media has its folders, and Jellyfin can only read it" {
         $acl = Get-Acl $media
         $service = $acl.Access | Where-Object { $_.IdentityReference -eq 'NT AUTHORITY\NETWORK SERVICE' }
         $wide = $acl.Access | Where-Object { $_.IdentityReference -like '*Authenticated Users' }
-        (Test-Path "$media\Movies") -and (Test-Path "$media\Shows") -and $acl.AreAccessRulesProtected -and
+        -not ($folders | Where-Object { -not (Test-Path "$media\$_") }) -and $acl.AreAccessRulesProtected -and
             $service -and -not $wide -and -not ($service.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Write)
     } {
         New-Item -ItemType Directory $media -Force | Out-Null
         # D: lets every account write, services too, so this doesn't inherit.
         icacls $media /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' "${Owner}:(OI)(CI)M" '*S-1-5-20:(OI)(CI)RX'
         if ($LASTEXITCODE) { throw "icacls failed with $LASTEXITCODE" }
-        New-Item -ItemType Directory "$media\Movies", "$media\Shows" -Force
+        $folders | ForEach-Object { New-Item -ItemType Directory "$media\$_" -Force }
     }
 
     Step 'Jellyfin is installed as a service' { Get-Service $service } {

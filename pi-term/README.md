@@ -38,7 +38,10 @@ the model is loaded.
 AI and has none of that:
 
 - No `sudo`, and it can't open `/home/isaac`.
-- No Windows drives or Windows programs, for the whole distro.
+- No Windows drives or Windows programs, for the whole distro. The one folder it
+  gets is `D:\Media`, at `/srv/media`, which [jellyfin](../jellyfin/README.md)
+  plays from. pi can change and delete anything in there, so nothing in it should
+  be the only copy.
 - The VPS, the home network and Windows are blocked for it. The rest of the
   internet only works through Mullvad. The rules go by its user ID, 1500, since
   WSL distros share one network.
@@ -61,6 +64,10 @@ gets IPv4, and it can't turn any of this off without `sudo`.
 The Mullvad app can't do this. It takes over the network every distro shares, so
 don't install it here.
 
+qBittorrent is tied to the tunnel too. pi starts it with `qbittorrent-nox`, it saves
+to `/srv/media/Incoming`, and its page is at `http://127.0.0.1:8080` on the desktop
+only. `setup.sh` keeps those settings and leaves the rest to pi.
+
 To set it up or change servers:
 
 1. On mullvad.net, make a WireGuard configuration for Linux with one server.
@@ -73,7 +80,8 @@ To set it up or change servers:
 3. Run `sudo systemctl restart pi-vpn`, or `setup.sh` the first time.
 
 The file has a private key, so it isn't in the repo or the backups, and
-`pi-term rebuild` deletes it. Make a new one after that.
+`pi-term rebuild` deletes it. Make a new one after that, or keep it in a Bitwarden
+secure note. Don't put it on `D:`, where other accounts can read it.
 
 ## Building it
 

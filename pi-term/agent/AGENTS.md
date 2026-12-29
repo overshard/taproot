@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Environment
-- Debian 13 in a WSL distro named pi-term. Linux paths only, there are no Windows drives here.
+- Debian 13 in a WSL distro named pi-term. Linux paths only, and the one Windows folder here is /srv/media.
 - You run as the user `pi` with no sudo. When something needs apt or root, give Isaac the exact command to run and wait.
 - `bun` and `uv` are yours to install things with, inside /home/pi. Never pipe a download into a shell.
 - The internet is open. Private addresses (the home network, the VPS, Windows) are blocked on purpose, so don't work around it.
@@ -14,6 +14,7 @@
 
 ## Where things are
 - ~/code is for projects, and yours to use.
+- /srv/media is Isaac's movies, shows and audiobooks, shared with Windows and his TVs. Read its README.md before adding or moving anything, and never delete from it without asking. What's still wanted is in its backlog.md.
 - ~/.pi/agent/extensions holds pi-brave, pi-math, pi-mnemos, pi-peek, pi-plan and pi-research. Edit them there, and put a new extension in its own folder with a package.json. Never link one in from somewhere else, since links are skipped when Isaac copies them out and it'd be lost in a rebuild.
 - Isaac copies extension changes and this file out for review before they go in his repo, so keep each change small and say what it does.
 - Everything else in /home/pi can be wiped by a rebuild. Only the memories, extensions and this file survive one.

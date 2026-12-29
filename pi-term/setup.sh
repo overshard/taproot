@@ -130,7 +130,7 @@ check 'cmp claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 fix 'root_file 644 claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 
 # To add a package, add it to this list.
-for package in ca-certificates curl fd-find git jq less neovim nftables procps python3 ripgrep tmux tree unzip wireguard-tools xz-utils; do
+for package in ca-certificates curl fd-find git jq less neovim nftables procps python3 qbittorrent-nox ripgrep tmux tree unzip wireguard-tools xz-utils; do
     step "$package is installed"
     check 'dpkg-query -W -f="\${db:Status-Abbrev}" $package | grep "^ii"'
     fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'
@@ -189,6 +189,21 @@ step "the firewall is on and starts at boot"
 check 'systemctl is-enabled pi-firewall && systemctl is-active pi-firewall && sudo -n nft list table inet pi_term | grep "skuid 1500 oifname"'
 fix 'sudo -n systemctl enable -q pi-firewall && sudo -n systemctl restart pi-firewall'
 or_stop
+
+
+# The one Windows folder pi can use, see the unit. jellyfin/setup.sh makes it.
+step "srv-media.mount is in place"
+check 'cmp pi-term/files/srv-media.mount /etc/systemd/system/srv-media.mount'
+fix 'root_file 644 pi-term/files/srv-media.mount /etc/systemd/system/srv-media.mount &&
+     sudo -n systemctl daemon-reload && sudo -n systemctl try-restart srv-media.mount'
+
+step "D:\\\\Media is at /srv/media and mounts at boot"
+check 'systemctl is-enabled srv-media.mount && findmnt -no FSROOT,OPTIONS /srv/media | grep "path=D:.Media;" && as_pi "[ -w /srv/media ]"'
+fix 'sudo -n systemctl enable -q srv-media.mount && sudo -n systemctl restart srv-media.mount'
+
+step "qBittorrent only uses Mullvad and saves to /srv/media/Incoming"
+check 'as_pi "python3 - --check" < pi-term/files/qbittorrent.py'
+fix 'as_pi "python3 -" < pi-term/files/qbittorrent.py'
 
 
 # ============================================================================
