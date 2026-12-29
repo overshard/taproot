@@ -21,7 +21,7 @@ In `claude-term` on the desktop:
 | Command | What it does |
 |---|---|
 | `pi-term` | Opens it, the same as `wsl -d pi-term` from Windows |
-| `pi-term backup` | Saves the memories, model, DFlash2 and Strata. Also runs daily with Claude |
+| `pi-term backup` | Saves the memories, research, notes, model, DFlash2 and Strata. Also runs daily with Claude |
 | `pi-term restore` | Puts back whatever is missing. With a date, puts back those memories |
 | `pi-term build` | Makes the distro from nothing |
 | `pi-term rebuild` | Backs up, deletes it and builds it again |
@@ -126,7 +126,8 @@ for side questions, but two big sessions going all night adds up on the SSD.
 
 `D:\pi-term` holds `models`, `strata`, `dflash2`, `tools` and a dated copy of the
 memories for every day they changed. `pi-term-memories` in the Windows user folder
-is a second copy of those. Chats aren't saved.
+is a second copy of those. `notes` has dated copies of pi's `~/research` and the
+markdown files in its home. Chats aren't saved.
 
 `pins` lists every outside file with its checksum and address. `setup.sh` won't
 use one that doesn't match.

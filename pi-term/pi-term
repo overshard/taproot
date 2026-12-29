@@ -5,7 +5,7 @@
 # Looks after the pi-term distro from claude-term on the desktop.
 #
 #   pi-term                    open it, the same as wsl -d pi-term
-#   pi-term backup             save the memories and big files to D:\pi-term
+#   pi-term backup             save the memories, notes and big files to D:\pi-term
 #   pi-term restore [date]     put the big files back, and the memories if it has
 #                              none. With a date, replace its memories with that copy
 #   pi-term build              make it from nothing, with the backup if there is one
@@ -69,6 +69,8 @@ windows_home() {
 # The newest copy of the memories.
 latest() { ls -1d "$backup"/memories/20* 2>/dev/null | grep -v '\.part$' | tail -1; }
 
+latest_notes() { ls -1d "$backup"/notes/20* 2>/dev/null | grep -v '\.part$' | tail -1; }
+
 # The search index is left out, since pi-mnemos makes it again from the rest.
 backup_memories() {
     mkdir -p "$tmp/new"
@@ -92,6 +94,21 @@ backup_memories() {
             mv "$place/$day.part" "$place/$day" || die "couldn't save the memories to $place"
     done
     say "saved the memories as $day, on D: and C:"
+}
+
+# pi's research and the loose markdown files in its home, a dated copy whenever
+# they changed.
+backup_notes() {
+    mkdir -p "$tmp/notes"
+    as pi sh -c 'cd && { find . -maxdepth 1 -type f -name "*.md" -print0; find ./research -type f -print0 2>/dev/null; } | tar cf - --null -T -' </dev/null > "$tmp/notes.tar"
+    tar xf "$tmp/notes.tar" -C "$tmp/notes" --no-same-owner --no-same-permissions || die "the notes didn't come out whole"
+    [ -n "$(ls -A "$tmp/notes")" ] || return 0
+    last=$(latest_notes)
+    [ -n "$last" ] && diff -rq "$tmp/notes" "$last" >/dev/null && return
+    day=$(date +%F-%H%M%S)
+    mkdir -p "$backup/notes" && cp -r "$tmp/notes" "$backup/notes/$day.part" && diff -r "$tmp/notes" "$backup/notes/$day.part" &&
+        mv "$backup/notes/$day.part" "$backup/notes/$day" || die "couldn't save the notes"
+    say "saved the research and notes as $day"
 }
 
 # DFlash2 is the only one Strata makes itself. The rest is in /opt/pi-term.
@@ -120,6 +137,7 @@ do_backup() {
     must_exist
     mkdir -p "$backup"
     backup_memories
+    backup_notes
     backup_files
 }
 
@@ -162,6 +180,15 @@ restore_memories() {
     say "restored the memories from $(basename "$from")"
 }
 
+# Only what's missing, so a note that's there is never replaced.
+restore_notes() {
+    from=$(latest_notes)
+    [ -n "$from" ] || return 0
+    (cd "$from" && find . -type f -print0 | tar cf - --null -T -) | as pi sh -c 'umask 022; cd && tar xf - --skip-old-files --no-same-permissions' ||
+        die "couldn't restore the notes"
+    say "restored any missing notes from $(basename "$from")"
+}
+
 
 # ============================================================================
 # BUILD
@@ -195,6 +222,7 @@ do_build() {
     restore_files
     as isaac /home/isaac/taproot/pi-term/setup.sh || die "setup.sh had trouble, run it again inside $distro"
     restore_memories
+    restore_notes
     say "built. Open it with wsl -d $distro and type start-pi"
 }
 
@@ -272,7 +300,7 @@ backup-daily)
     listed || exit 0
     [ "$(cat ~/.cache/pi-term-backup 2>/dev/null)" = "$(date +%F)" ] && exit 0
     do_backup >/dev/null && mkdir -p ~/.cache && date +%F > ~/.cache/pi-term-backup ;;
-restore) must_exist; [ -n "${2:-}" ] || restore_files; restore_memories "${2:-}" ;;
+restore) must_exist; [ -n "${2:-}" ] || { restore_files; restore_notes; }; restore_memories "${2:-}" ;;
 build) do_build ;;
 rebuild) do_rebuild ;;
 diff) must_exist; show_diff ;;
