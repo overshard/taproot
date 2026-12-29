@@ -14,6 +14,9 @@ There are three setups in here and they share the same dotfiles:
 | [`claude-term`](claude-term/README.md) | WSL on my desktop and laptop, Debian on my phone | A small Debian that reaches the VPS over WireGuard, for when I want a terminal or something broke |
 | [`pi-term`](pi-term/README.md) | WSL on my desktop | A local AI, pi with a Qwen4 model, locked away from the VPS, my home network and Windows |
 
+[`jellyfin`](jellyfin/README.md) is on the desktop too, but on Windows itself. It plays
+my movies and shows on the TVs.
+
 ## Requirements
 
 - `claude` needs a Debian host with Docker CE, and WireGuard to reach it.
@@ -55,6 +58,7 @@ taproot/
 ├── containers/claude/   Dockerfile, compose file and the scripts inside it
 ├── claude-term/         setup.sh and the scripts for reaching the VPS
 ├── pi-term/             setup.sh, the firewall, and pi's settings and extensions
+├── jellyfin/            setup.sh for Jellyfin on the desktop's Windows
 ├── dotfiles/            bash, git, tmux, nvim and Claude Code's config
 └── docs/                recovery, backups, alerts, the firewall and my notes vault
 ```

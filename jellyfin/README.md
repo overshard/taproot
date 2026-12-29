@@ -1,0 +1,53 @@
+# jellyfin
+
+Jellyfin on the desktop, so the Roku and Google TVs can play what's in `D:\Media`.
+It runs on Windows and not in WSL, since the TVs can't reach into WSL without a
+port forward and WSL stops a distro when its last window closes.
+
+## Commands
+
+From `claude-term` on the desktop:
+
+| Command | What it does |
+|---|---|
+| `~/taproot/jellyfin/setup.sh` | Installs it, or fixes whatever has drifted |
+| `~/taproot/jellyfin/setup.sh --check` | See if anything has drifted |
+| `~/taproot/jellyfin/setup.sh --remove` | Uninstalls it. The media and Jellyfin's data stay |
+
+Fixing and removing open a Windows admin prompt. The first run asks there for the
+login the TVs will use.
+
+## Adding things to watch
+
+```
+D:\Media\Movies\Some Movie (2026)\Some Movie (2026).mkv
+D:\Media\Shows\Some Show (2026)\Season 01\Some Show S01E01.mkv
+```
+
+New files show up on their own after a minute or so. Subtitles go next to the
+video with the same name, like `Some Movie (2026).en.srt`.
+
+Nothing needs converting first. Jellyfin sends a file as it is when the TV can
+play it and converts it on the graphics card when it can't.
+
+## On a TV
+
+Install the Jellyfin app, enter `http://<the desktop's address>:8096`, and log in.
+`ipconfig` in Windows shows the address. Reserve it in the router so it doesn't
+change.
+
+## How it's locked down
+
+- It runs as `NetworkService`, which isn't an administrator, and can only read
+  `D:\Media`. Deleting something from a TV won't work.
+- The firewall only lets the network the desktop is on reach port 8096, and
+  Jellyfin's own remote access is off.
+
+## If something's off
+
+- A TV can't connect: the desktop is asleep, its address changed, or the TV is on
+  the guest Wi-Fi. `setup.sh --check` covers the rest.
+- It stutters: `start-pi` in `pi-term` fills the graphics card, so a video that
+  needs converting can fail while it's running.
+- Logs are in `C:\ProgramData\Jellyfin\Server\log`.
+- To update it, run `winget upgrade Jellyfin.Server` in an admin PowerShell.
