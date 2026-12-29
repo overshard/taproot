@@ -47,6 +47,8 @@ change.
 
 - A TV can't connect: the desktop is asleep, its address changed, or the TV is on
   the guest Wi-Fi. `setup.sh --check` covers the rest.
+- New files don't show up: a fresh install may not watch the folders until it has
+  scanned something. Run Dashboard > Libraries > Scan All Libraries once.
 - It stutters: `start-pi` in `pi-term` fills the graphics card, so a video that
   needs converting can fail while it's running.
 - Logs are in `C:\ProgramData\Jellyfin\Server\log`.
