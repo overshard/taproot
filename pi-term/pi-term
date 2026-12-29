@@ -55,12 +55,6 @@ known_good() {
 # back, which is 12 times slower than this.
 big_reads() { dd if="$1" bs=4M status=none; }
 
-# The Windows user's folder, for a second copy on another drive.
-windows_home() {
-    home=$(cd /mnt/c && /mnt/c/Windows/System32/cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')
-    wslpath "$home"
-}
-
 
 # ============================================================================
 # BACKUP
@@ -89,11 +83,9 @@ backup_memories() {
         return
     fi
     day=$(date +%F-%H%M%S)
-    for place in "$backup/memories" "$(windows_home)/pi-term-memories"; do
-        mkdir -p "$place" && cp -r "$tmp/new" "$place/$day.part" && diff -r "$tmp/new" "$place/$day.part" &&
-            mv "$place/$day.part" "$place/$day" || die "couldn't save the memories to $place"
-    done
-    say "saved the memories as $day, on D: and C:"
+    mkdir -p "$backup/memories" && cp -r "$tmp/new" "$backup/memories/$day.part" && diff -r "$tmp/new" "$backup/memories/$day.part" &&
+        mv "$backup/memories/$day.part" "$backup/memories/$day" || die "couldn't save the memories"
+    say "saved the memories as $day"
 }
 
 # pi's research, a dated copy whenever it changed. Anything else loose in its

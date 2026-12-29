@@ -125,9 +125,9 @@ for side questions, but two big sessions going all night adds up on the SSD.
 ## Backups
 
 `D:\pi-term` holds `models`, `strata`, `dflash2`, `tools` and a dated copy of the
-memories for every day they changed. `pi-term-memories` in the Windows user folder
-is a second copy of those. `research` has dated copies of pi's `~/research`.
-Chats and scratch work in its home aren't saved.
+memories for every day they changed. `research` has dated copies of pi's
+`~/research`. Chats and scratch work in its home aren't saved. The distro is on
+D: too, so losing that drive loses all of it.
 
 `pins` lists every outside file with its checksum and address. `setup.sh` won't
 use one that doesn't match.
