@@ -130,7 +130,7 @@ check 'cmp claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 fix 'root_file 644 claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 
 # To add a package, add it to this list.
-for package in ca-certificates curl fd-find git jq less neovim nftables procps python3 qbittorrent-nox ripgrep tmux tree unzip wireguard-tools xz-utils; do
+for package in ca-certificates curl fd-find ffmpeg git jq less neovim nftables procps python3 qbittorrent-nox ripgrep tmux tree unzip wireguard-tools xz-utils; do
     step "$package is installed"
     check 'dpkg-query -W -f="\${db:Status-Abbrev}" $package | grep "^ii"'
     fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'
