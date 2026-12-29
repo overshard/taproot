@@ -130,7 +130,7 @@ check 'cmp claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 fix 'root_file 644 claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 
 # To add a package, add it to this list.
-for package in ca-certificates curl fd-find git jq less neovim nftables procps python3 ripgrep tmux tree unzip xz-utils; do
+for package in ca-certificates curl fd-find git jq less neovim nftables procps python3 ripgrep tmux tree unzip wireguard-tools xz-utils; do
     step "$package is installed"
     check 'dpkg-query -W -f="\${db:Status-Abbrev}" $package | grep "^ii"'
     fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'
@@ -153,6 +153,11 @@ step "pi has no groups of its own to lean on"
 check '[ "$(id -nG pi)" = pi ]'
 fix 'sudo -n usermod -G "" pi'
 
+# These would be more user IDs for it, and the firewall only knows the one.
+step "pi has no spare user IDs"
+check '! grep "^pi:" /etc/subuid /etc/subgid'
+fix 'sudo -n sed -i "/^pi:/d" /etc/subuid /etc/subgid'
+
 # isaac can look in /home/pi, which is how files come out through Explorer. pi
 # can't look in /home/isaac.
 step "pi can't open /home/isaac"
@@ -169,7 +174,7 @@ check 'cmp pi-term/files/firewall.nft /etc/pi-term/firewall.nft'
 fix 'root_file 644 pi-term/files/firewall.nft /etc/pi-term/firewall.nft &&
      sudo -n systemctl try-reload-or-restart pi-firewall 2>/dev/null; true'
 
-for unit in pi-firewall pi-session; do
+for unit in pi-firewall pi-vpn pi-session; do
     step "$unit.service is in place"
     check 'cmp pi-term/files/$unit.service /etc/systemd/system/$unit.service'
     fix 'root_file 644 pi-term/files/$unit.service /etc/systemd/system/$unit.service &&
@@ -183,6 +188,36 @@ fix 'root_file 755 pi-term/files/session /usr/local/lib/pi-term/session'
 step "the firewall is on and starts at boot"
 check 'systemctl is-enabled pi-firewall && systemctl is-active pi-firewall && sudo -n nft list table inet pi_term | grep "skuid 1500 oifname"'
 fix 'sudo -n systemctl enable -q pi-firewall && sudo -n systemctl restart pi-firewall'
+or_stop
+
+
+# ============================================================================
+# MULLVAD
+#
+# Everything pi does goes through a plain WireGuard tunnel to Mullvad, and
+# firewall.nft drops whatever doesn't. Nobody else uses it. The config has a
+# private key, so isaac saves it by hand and it's never in the repo or a backup.
+# ============================================================================
+
+vpnconf=$HOME/.config/wireguard/mullvad.conf
+
+step "there's a Mullvad config only isaac can read"
+check 'grep -q "^PrivateKey *= *." "$vpnconf" && [ "$(stat -c %a "$vpnconf")" = 600 ]'
+by_hand "pi has no internet without it. See Mullvad in the README, then run setup.sh again"
+or_stop
+
+step "the tunnel script is in place"
+check 'cmp pi-term/files/vpn /usr/local/lib/pi-term/vpn'
+fix 'root_file 755 pi-term/files/vpn /usr/local/lib/pi-term/vpn &&
+     sudo -n systemctl try-restart pi-vpn'
+
+step "the tunnel is up and starts at boot"
+check 'systemctl is-enabled pi-vpn && systemctl is-active pi-vpn && [ -d /sys/class/net/wg-pi ]'
+fix 'sudo -n systemctl enable -q pi-vpn && sudo -n systemctl restart pi-vpn'
+
+step "pi comes out at Mullvad"
+check 'as_pi "curl -fsS -m 10 https://am.i.mullvad.net/connected" | grep "^You are connected"'
+fix 'sudo -n systemctl restart pi-vpn'
 or_stop
 
 

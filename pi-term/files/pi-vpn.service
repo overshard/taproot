@@ -1,0 +1,13 @@
+# There's nothing to undo when it stops. pi stays blocked without it.
+[Unit]
+Description=Send the pi user through Mullvad
+After=pi-firewall.service network.target
+Before=pi-session.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/pi-term/vpn /home/isaac/.config/wireguard/mullvad.conf
+
+[Install]
+WantedBy=multi-user.target

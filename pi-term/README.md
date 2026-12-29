@@ -39,8 +39,9 @@ AI and has none of that:
 
 - No `sudo`, and it can't open `/home/isaac`.
 - No Windows drives or Windows programs, for the whole distro.
-- The VPS, the home network and Windows are blocked for it, and the internet
-  isn't. The rules go by its user ID, 1500, since WSL distros share one network.
+- The VPS, the home network and Windows are blocked for it. The rest of the
+  internet only works through Mullvad. The rules go by its user ID, 1500, since
+  WSL distros share one network.
 - `bun` and `uv` are its own to install things with. For `apt` it has to ask.
 
 Never run anything from `/home/pi` as `isaac`. To run something as pi, use a new
@@ -49,6 +50,30 @@ tmux window in `start-pi` (`Ctrl+b c`), or `sudo -iu pi`.
 It isn't a wall. WSL distros share a kernel, the graphics card and localhost, pi
 can upload anything in its own home, and it can put text on the clipboard through
 tmux, so look at what you paste.
+
+## Mullvad
+
+Everything `pi` does goes through a plain WireGuard tunnel to Mullvad, DNS
+included. When the tunnel is down `pi` has no internet, and the model still works
+since it's on localhost. `isaac`, `apt` and `claude-term` don't use it. `pi` only
+gets IPv4, and it can't turn any of this off without `sudo`.
+
+The Mullvad app can't do this. It takes over the network every distro shares, so
+don't install it here.
+
+To set it up or change servers:
+
+1. On mullvad.net, make a WireGuard configuration for Linux with one server.
+2. In `pi-term`, run this, paste the file, then press Enter and `Ctrl+D`:
+
+   ```sh
+   mkdir -p ~/.config/wireguard && (umask 077; cat > ~/.config/wireguard/mullvad.conf)
+   ```
+
+3. Run `sudo systemctl restart pi-vpn`, or `setup.sh` the first time.
+
+The file has a private key, so it isn't in the repo or the backups, and
+`pi-term rebuild` deletes it. Make a new one after that.
 
 ## Building it
 
@@ -67,9 +92,9 @@ git clone https://github.com/overshard/taproot ~/taproot
 ~/taproot/pi-term/setup.sh
 ```
 
-It stops once to have you run `wsl --terminate pi-term` from Windows. Open it
-again and run `setup.sh` again. With no backup it downloads about 34GB, and
-everything comes back but the memories.
+It stops once to have you run `wsl --terminate pi-term` from Windows, and once for
+the Mullvad config. Run `setup.sh` again after each. With no backup it downloads
+about 34GB, and everything comes back but the memories.
 
 `.wslconfig` in the Windows user folder needs this under `[wsl2]`, or the model
 doesn't fit:
@@ -119,6 +144,8 @@ since the tuning is for this version. For a new one, change every `strata/` line
 ## If something's off
 
 - `start-pi` says the firewall isn't working: run `setup.sh`.
+- pi has no internet: `sudo systemctl restart pi-vpn`, and `sudo wg show wg-pi` says
+  if Mullvad answered. If it didn't, pick another server.
 - It says large pages weren't free: `stop-pi`, then `wsl --shutdown` from Windows,
   which closes `claude-term` too.
 - Strata won't start: something else is using the graphics card. The preset asks
