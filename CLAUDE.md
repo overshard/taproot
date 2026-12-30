@@ -47,6 +47,10 @@ The desktop's WSL distro for local AI, set up by `pi-term/setup.sh` and looked a
 - Read and write `/home/pi` only as `pi`, never as `isaac` or root, so a link in there can't lead somewhere else.
 - `pi-term rebuild` deletes the distro, so it only works for Isaac at a terminal.
 
+## backup
+
+`backup/wsl-backup` saves `claude-term` and `pi-term` on the desktop to `C:\wsl-backups` with restic, and `backup/README.md` has the rest. Never print or read its password, and leave `wsl-backup password` and a rebuild to Isaac at a terminal. The VPS's own backups are separate, see `docs/backups.md`.
+
 ## jellyfin
 
 Jellyfin on the desktop's Windows for the TVs, set up from `claude-term` by `jellyfin/setup.sh`, which copies `setup.ps1` and `first-run.ps1` over and runs them there. Keep the `.ps1` files plain ASCII, since Windows PowerShell misreads anything else without a BOM. Isaac types the Jellyfin password into the Windows window, so never ask for it here.

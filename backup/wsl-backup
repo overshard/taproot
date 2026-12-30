@@ -1,0 +1,233 @@
+#!/bin/sh
+#
+# wsl-backup
+#
+# Saves what's worth keeping in claude-term or pi-term to a folder on Windows with
+# restic, so the distro can be thrown away and built again. Run it as isaac in
+# either one. backup/where says which Windows folder, and each distro has its own
+# encrypted repository and password in it.
+#
+#   wsl-backup save                      back up now
+#   wsl-backup daily                     the same, but only once a day
+#   wsl-backup list                      the snapshots there are
+#   wsl-backup check                     read all of it back and look for damage
+#   wsl-backup extract <folder> [id]     put a whole snapshot in an empty folder
+#   wsl-backup put-back [id] [path]      restore into place, all of it or one path
+#   wsl-backup password                  show the password, to save in Bitwarden
+#   wsl-backup setup                     what setup.sh runs, safe to run again
+#
+# backup/<distro>.skip lists what's left out. Everything else in the folders below
+# is saved, so something new is kept without anyone remembering to add it.
+
+set -u
+
+here=$(dirname "$(readlink -f "$0")")
+distro=${WSL_DISTRO_NAME:-}
+[ -n "$distro" ] || distro=$(hostname)
+windows=$(head -n 1 "$here/where")
+
+say() { echo "wsl-backup: $*"; }
+die() { say "$*" >&2; exit 1; }
+
+[ "$(id -un)" != root ] || die "run this as isaac, not root"
+
+case $distro in
+claude-term)
+    repo=$(wslpath "$windows")/claude-term
+    folders=/home ;;
+pi-term)
+    # This distro has no Windows drives, so the one folder is mounted for root.
+    repo=/srv/backup
+    folders="/home /opt/pi-term /etc/pi-term/installed" ;;
+*) die "this only runs in claude-term or pi-term, and this is $distro" ;;
+esac
+
+secret=$HOME/.config/wsl-backup/password
+saved=$HOME/.config/wsl-backup/saved
+stamp=$HOME/.config/wsl-backup/day
+
+# As root, since the files belong to more than one user.
+restic() { sudo -n restic -r "$repo" --password-file "$secret" --cache-dir /var/cache/wsl-backup "$@"; }
+
+has_repo() { sudo -n test -f "$repo/config"; }
+at_terminal() { [ -t 0 ] && [ -t 1 ]; }
+
+
+# ============================================================================
+# SETUP
+# ============================================================================
+
+unit=/etc/systemd/system/srv-backup.mount
+
+# systemd reads a backslash as an escape, so the path gets two.
+new_unit() {
+    cat <<EOF
+# The Windows folder wsl-backup saves to, from taproot's backup/where. Only root
+# can open it, which keeps it away from pi.
+[Unit]
+Description=The backup folder on Windows
+
+[Mount]
+What=$(printf '%s' "$windows\\pi-term" | sed 's/\\/\\\\/g')
+Where=/srv/backup
+Type=drvfs
+Options=uid=0,gid=0,umask=077,nosuid,nodev,noexec
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+mounted() {
+    [ "$distro" != pi-term ] ||
+        { new_unit | cmp -s - $unit && systemctl is-enabled -q srv-backup.mount && findmnt /srv/backup >/dev/null; }
+}
+
+mount_folder() {
+    mounted && return
+    new_unit | sudo -n tee $unit >/dev/null && sudo -n systemctl daemon-reload &&
+        sudo -n systemctl enable -q srv-backup.mount && sudo -n systemctl restart srv-backup.mount ||
+        die "couldn't mount $windows\\pi-term. claude-term's setup.sh makes the folder"
+}
+
+ready() { [ -x /usr/bin/restic ] && mounted && [ -s "$secret" ] && has_repo && restic cat config >/dev/null 2>&1; }
+
+ask_password() {
+    at_terminal || die "there's a backup already but not its password, so run this yourself in a terminal"
+    echo "There's a backup for $distro already. Paste its password from Bitwarden,"
+    echo "in \"Secure Note -- WSL Backup $distro\". It won't show."
+    tty=$(stty -g)
+    trap 'stty "$tty"; exit 1' INT TERM HUP
+    stty -echo
+    read -r answer
+    stty "$tty"
+    trap - INT TERM HUP
+    (umask 077 && printf '%s\n' "$answer" | tr -d '\r' > "$secret")
+    restic cat config >/dev/null 2>&1 || { rm -f "${secret:?}"; die "that isn't the password"; }
+    touch "$saved"
+}
+
+setup() {
+    [ -x /usr/bin/restic ] || { sudo -n apt-get update -qq && sudo -n apt-get install -y -qq restic; } || die "couldn't install restic"
+    mkdir -p -m 700 "$(dirname "$secret")"
+    # claude-term is the one that can make folders on C:, so it makes both.
+    [ "$distro" != claude-term ] || mkdir -p "$repo" "$(dirname "$repo")/pi-term" || die "couldn't make $repo"
+    mount_folder
+    if has_repo; then
+        [ -s "$secret" ] || ask_password
+    else
+        [ -s "$secret" ] || (umask 077 && head -c 30 /dev/urandom | base64 | tr '+/' '-_' > "$secret")
+        rm -f "${saved:?}"
+        restic init -q || die "couldn't make the repository"
+    fi
+    ready || die "the backup in $repo won't open"
+}
+
+password() {
+    at_terminal || die "run this yourself in a terminal, not through Claude"
+    [ -s "$secret" ] || die "there's no password yet, run setup.sh"
+    echo "Save this in Bitwarden, as a secure note named:"
+    echo
+    echo "    Secure Note -- WSL Backup $distro"
+    echo
+    echo "    $(cat "$secret")"
+    echo
+    echo "The backup can't be opened without it."
+    printf 'Type saved once it is in Bitwarden: '
+    read -r answer
+    printf '\033[H\033[2J\033[3J'
+    [ "$answer" = saved ] && touch "$saved"
+}
+
+
+# ============================================================================
+# SAVE
+# ============================================================================
+
+save() {
+    ready || die "it isn't set up, run setup.sh"
+    # A full C: is worse than a missed backup.
+    free=$(sudo -n df --output=avail -BG "$repo" | tail -n 1 | tr -dc 0-9)
+    [ "$free" -ge 15 ] || die "there's only ${free}GB free on $windows, so nothing was saved"
+    # Only clears the locks of a run that was killed.
+    restic unlock -q
+    # shellcheck disable=SC2086
+    restic backup -q --host "$distro" --exclude-file "$here/$distro.skip" --exclude-caches $folders
+    case $? in
+    0) ;;
+    3) say "some files couldn't be read, so those aren't in it" ;;
+    *) die "the backup failed" ;;
+    esac
+    restic forget -q --host "$distro" --group-by host --keep-last 3 --keep-daily 7 --keep-weekly 4 --keep-monthly 3 --prune ||
+        die "it saved, but old snapshots couldn't be cleaned up"
+    date +%F > "$stamp"
+    say "saved $distro to $windows"
+}
+
+# Two at once would only wait on each other's lock. The file is what's locked,
+# and it lets go when the script ends.
+one_at_a_time() {
+    mkdir -p "$(dirname "$secret")"
+    exec 9> "$(dirname "$secret")/lock"
+    flock -n 9 || die "a backup is already running"
+}
+
+
+# ============================================================================
+# RESTORE
+# ============================================================================
+
+extract() {
+    [ -n "${1:-}" ] || die "say which folder to put it in"
+    [ -z "$(ls -A "$1" 2>/dev/null)" ] || die "$1 isn't empty"
+    ready || die "it isn't set up, run setup.sh"
+    restic restore "${2:-latest}" --target "$1" --verify
+}
+
+# pi could have left links in its home that lead somewhere else, so its files are
+# unpacked where only root can go and then written by pi and not by root.
+put_back_pi() {
+    id pi >/dev/null 2>&1 || die "there's no pi user yet, run setup.sh first"
+    ! systemctl is-active -q pi-session || die "run stop-pi first"
+    staging=$(sudo -n mktemp -d /var/tmp/wsl-backup.XXXXXX) || exit 1
+    trap 'sudo -n rm -rf "${staging:?}"' EXIT
+    restic restore -q "$1" --target "$staging" --include "$2" || die "couldn't restore $2"
+    sudo -n test -d "$staging/home/pi" || die "there's no $2 in that snapshot"
+    sudo -n tar cf - -C "$staging/home/pi" . | sudo -n -u pi tar xf - -C /home/pi --no-same-owner --no-overwrite-dir || die "couldn't write $2"
+    sudo -n rm -rf "${staging:?}"
+    trap - EXIT
+}
+
+put_back() {
+    id=latest
+    case ${1:-} in "" | /*) ;; *) id=$1; shift ;; esac
+    path=${1:-}
+    ready || setup
+    case $path in
+    /home/pi | /home/pi/*) put_back_pi "$id" "$path" ;;
+    "")
+        for folder in $folders; do
+            [ "$folder" != /home ] || folder=$HOME
+            restic restore -q "$id" --target / --include "$folder" || die "couldn't restore $folder"
+        done
+        # On a new pi-term the pi user doesn't exist until setup.sh has run.
+        if [ "$distro" = pi-term ] && id pi >/dev/null 2>&1; then put_back_pi "$id" /home/pi; fi ;;
+    *) restic restore -q "$id" --target / --include "$path" || die "couldn't restore $path" ;;
+    esac
+    say "restored ${path:-everything} from $id"
+}
+
+
+case ${1:-} in
+save) one_at_a_time; save ;;
+daily) [ "$(cat "$stamp" 2>/dev/null)" = "$(date +%F)" ] || { one_at_a_time; save; } ;;
+list) restic snapshots ;;
+check) restic check --read-data ;;
+extract) shift; extract "$@" ;;
+put-back) shift; one_at_a_time; put_back "$@" ;;
+password) password ;;
+setup) setup ;;
+ready) ready ;;
+saved) [ -f "$saved" ] ;;
+*) sed -n '/^#   wsl-backup/s/^#   //p' "$0"; exit 2 ;;
+esac

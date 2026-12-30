@@ -58,6 +58,9 @@ sudo apt-get update && sudo apt-get full-upgrade
 
 Then carry on with the next section.
 
+On the desktop there's a backup to put back first, see
+[backup](../backup/README.md).
+
 ## After a wipe or restore
 
 The only things here that can't be downloaded again are this device's two keys,

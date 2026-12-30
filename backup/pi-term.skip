@@ -1,0 +1,29 @@
+# What wsl-backup leaves out of pi-term. setup.sh, Strata or the program itself
+# makes all of this again. The model is in /opt/pi-term, which is saved.
+/home/*/.bun
+/home/*/.cache
+/home/*/.nv
+/home/*/.local/bin
+/home/*/.local/lib
+/home/*/.local/share/nvim
+/home/*/.local/share/strata
+/home/*/.local/share/uv
+/home/*/downloads
+/home/isaac/taproot
+/home/isaac/.config/wsl-backup
+# Saved conversations and the split model, about 50GB. Without them a preset
+# would look finished when it isn't, so Strata's settings are made again too.
+/home/pi/strata-data
+/home/pi/.config/strata
+/home/pi/.local/state/strata
+/home/pi/.pi/agent/bin
+/home/pi/.pi/agent/mnemos/index.sqlite*
+/home/pi/.pi/agent/extensions/*/shots
+node_modules
+.venv
+# Brave downloads its lists and components again.
+/home/pi/.pi/agent/extensions/pi-brave/profile/component_crx_cache
+/home/pi/.pi/agent/extensions/pi-brave/profile/*/Cache
+/home/pi/.pi/agent/extensions/pi-brave/profile/*/Code Cache
+/home/pi/.pi/agent/extensions/pi-brave/profile/*/GPUCache
+/home/pi/.pi/agent/extensions/pi-brave/profile/*/Service Worker/CacheStorage

@@ -469,6 +469,19 @@ if [ -x /usr/lib/wsl/lib/nvidia-smi ]; then
     step "pi-term is linked into ~/.local/bin"
     check '[ ~/.local/bin/pi-term -ef pi-term/pi-term ]'
     fix 'ln -sfn "$repo/pi-term/pi-term" ~/.local/bin/pi-term'
+
+    # The desktop is the only device that saves itself to Windows.
+    step "wsl-backup is linked into ~/.local/bin"
+    check '[ ~/.local/bin/wsl-backup -ef backup/wsl-backup ]'
+    fix 'ln -sfn "$repo/backup/wsl-backup" ~/.local/bin/wsl-backup'
+
+    step "the backup to Windows works"
+    check 'backup/wsl-backup ready'
+    fix 'backup/wsl-backup setup'
+
+    step "the backup's password is saved in Bitwarden"
+    check 'backup/wsl-backup saved'
+    fix 'backup/wsl-backup password'
 fi
 
 # --backup keeps whatever was there before as <name>.before-client.

@@ -1,0 +1,16 @@
+# What wsl-backup leaves out of claude-term. setup.sh or the program itself makes
+# all of this again.
+/home/*/.local/bin
+/home/*/.local/lib
+/home/*/.local/share
+/home/*/.bun
+/home/*/.cache
+/home/*/.npm
+/home/*/.claude/cache
+/home/*/.claude/downloads
+/home/*/.claude/jobs/*/tmp
+/home/*/.claude/plugins
+/home/*/.claude/shell-snapshots
+/home/*/.config/wsl-backup
+node_modules
+.venv

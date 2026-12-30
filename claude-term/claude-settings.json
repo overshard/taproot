@@ -74,7 +74,7 @@
           },
           {
             "type": "command",
-            "command": "[ ! -x \"$HOME/.local/bin/pi-term\" ] || timeout 1800 \"$HOME/.local/bin/pi-term\" backup-daily",
+            "command": "[ ! -x \"$HOME/.local/bin/wsl-backup\" ] || { timeout 1800 \"$HOME/.local/bin/wsl-backup\" daily; timeout 1800 \"$HOME/.local/bin/pi-term\" backup-daily; }",
             "async": true
           }
         ]

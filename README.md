@@ -58,6 +58,7 @@ taproot/
 ├── containers/claude/   Dockerfile, compose file and the scripts inside it
 ├── claude-term/         setup.sh and the scripts for reaching the VPS
 ├── pi-term/             setup.sh, the firewall, and pi's settings and extensions
+├── backup/              restic for claude-term and pi-term on the desktop
 ├── jellyfin/            setup.sh for Jellyfin on the desktop's Windows
 ├── dotfiles/            bash, git, tmux, nvim and Claude Code's config
 └── docs/                recovery, backups, alerts, the firewall and my notes vault
