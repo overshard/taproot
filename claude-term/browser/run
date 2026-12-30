@@ -82,14 +82,20 @@ while sleep 15; do
 done 9>&- &
 watch=$!
 
-# There's no policy for the sidebar button, so a new profile starts with it off.
+# There's no policy for the sidebar or its button, so they're turned off here, where
+# 3 means never. Brave marks a quit on SIGTERM as a crash, so this says the last one
+# was clean too.
 prefs=$profile/Default/Preferences
-[ -f "$prefs" ] || echo '{"brave":{"show_side_panel_button":false}}' > "$prefs"
+set_prefs() {
+    [ -s "$prefs" ] || echo '{}' > "$prefs"
+    jq -c '.brave.show_side_panel_button = false | .brave.sidebar.sidebar_show_option = 3 |
+        .profile.exit_type = "Normal" | .profile.exited_cleanly = true' "$prefs" > "$prefs.new" &&
+        mv "$prefs.new" "$prefs"
+}
 
 while kill -0 "$x" 2>/dev/null; do
     rm -f "$profile"/Singleton*
-    # Brave marks a quit on SIGTERM as a crash, so say the last exit was clean.
-    sed -i 's/"exit_type":"[^"]*"/"exit_type":"Normal"/; s/"exited_cleanly":false/"exited_cleanly":true/' "$prefs"
+    set_prefs || true
     # Not brave-browser, since that's a script and wouldn't pass on a TERM.
     /opt/brave.com/brave/brave --user-data-dir="$profile" \
         --remote-debugging-port=9333 \
