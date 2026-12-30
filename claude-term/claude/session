@@ -1,0 +1,9 @@
+#!/bin/sh
+#
+# session
+#
+# Runs as claude from claude-session.service, and opens Claude in tmux. Quitting it
+# leaves a shell in its place.
+
+exec tmux -S /run/claude-session/tmux new-session -d -s claude -n claude -c ~ -x 200 -y 50 \
+    'claude; exec bash -l'

@@ -207,7 +207,8 @@ put_back() {
     /home/pi | /home/pi/*) put_back_pi "$id" "$path" ;;
     "")
         for folder in $folders; do
-            [ "$folder" != /home ] || folder=$HOME
+            # pi's home goes back separately, below.
+            [ "$distro$folder" != pi-term/home ] || folder=$HOME
             restic restore -q "$id" --target / --include "$folder" || die "couldn't restore $folder"
         done
         # On a new pi-term the pi user doesn't exist until setup.sh has run.

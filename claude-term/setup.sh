@@ -24,6 +24,9 @@
 # device says nothing. sudo -n means fail rather than stop and ask for a
 # password.
 
+# The claude user has no sudo, so only its home is its business.
+[ "$(id -un)" != claude ] || exec "$(dirname "$0")/home.sh" "$@"
+
 # Stop on a misspelled variable instead of treating it as empty.
 set -u
 
@@ -47,45 +50,7 @@ case $# in
 *) grep '^#   claude-term\|^#      ' "$0" | sed 's/^# *//' >&2; exit 2 ;;
 esac
 
-# drift is 1 once anything was wrong, failed is 1 once something couldn't be
-# fixed.
-drift=0 failed=0
-
-# step only remembers the name, for the lines after it to print.
-step() { name=$1; }
-
-# check runs its command, and remembers it and if it passed. eval is what runs
-# text as a command, and [ -t 1 ] means only say ok in a terminal.
-check() {
-    test=$1
-    if eval "$1" >/dev/null 2>&1; then
-        passed=1
-        [ -t 1 ] && echo "ok      $name"
-    else
-        passed=
-    fi
-}
-
-# fix does nothing if the check passed. Otherwise it runs its command, or with
-# --check only says what's wrong. The check runs again afterwards, since an
-# installer that couldn't be downloaded still looks like it worked.
-fix() {
-    [ -n "$passed" ] && return
-    if [ -n "$check_only" ]; then
-        echo "drift   should be: $name"
-        drift=1
-    else
-        echo "fixing  $name"
-        eval "$1" && eval "$test" >/dev/null 2>&1 || { echo "failed  $name"; failed=1; }
-    fi
-}
-
-# by_hand also does nothing if the check passed. Otherwise it says what to do.
-by_hand() {
-    [ -n "$passed" ] && return
-    echo "wrong   should be: $name. $1"
-    drift=1 failed=1
-}
+. "$(dirname "$0")/steps.sh"
 
 # Everything below runs from the top of the repo, so claude-term/ and dotfiles/ are
 # the ones in taproot.
@@ -96,6 +61,15 @@ repo=$PWD
 if grep -qi microsoft /proc/version; then platform=wsl
 elif uname -r | grep -q android; then platform=phone
 else platform=other; fi
+
+# Only the desktop has the NVIDIA card pi-term needs, and WSL puts its tools here.
+# It's also the one where Claude runs as its own user and saves itself to Windows.
+desktop=
+[ -x /usr/lib/wsl/lib/nvidia-smi ] && desktop=1
+
+# What this device calls its tunnel to the VPS.
+tunnel=wg0
+[ -n "$desktop" ] && tunnel=wg-vps
 
 
 # ============================================================================
@@ -166,24 +140,6 @@ for package in ca-certificates curl git jq kmod neovim nftables openssh-client t
     fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'
 done
 
-# Anthropic's own installer, which puts it in ~/.local/bin.
-step "Claude Code is installed"
-check 'command -v claude || [ -x ~/.local/bin/claude ]'
-fix 'curl -fsSL https://claude.ai/install.sh | bash'
-
-# For scripts, bun runs JavaScript and uv runs Python. Their own installers put
-# them in ~/.local/bin too, and the settings in front of bash and sh stop them
-# from adding lines to ~/.bashrc. bun's needs unzip and leaves out bunx.
-step "bun is installed"
-check '[ -x ~/.local/bin/bun ] && [ -x ~/.local/bin/bunx ]'
-fix 'curl -fsSL https://bun.sh/install | SHELL=/bin/sh BUN_INSTALL="$HOME/.local" bash &&
-     ln -sf bun ~/.local/bin/bunx'
-
-step "uv is installed"
-check '[ -x ~/.local/bin/uv ]'
-fix 'curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh'
-
-
 # ============================================================================
 # SWAP
 #
@@ -207,6 +163,30 @@ by_hand "On WSL set swap=0 under [wsl2] in .wslconfig and run wsl --shutdown. El
 
 
 # ============================================================================
+# THE TUNNEL'S NAME
+#
+# It was wg0 everywhere until the desktop got more than one. The keys don't change.
+# ============================================================================
+
+if [ -n "$desktop" ]; then
+    old_name() { [ -f ~/.config/wireguard/wg0.conf ] || sudo -n test -f /etc/wireguard/wg0.conf; }
+    rename_tunnel() {
+        sudo -n systemctl disable -q --now wg-quick@wg0
+        [ ! -f ~/.config/wireguard/wg0.conf ] || mv -n ~/.config/wireguard/wg0.conf "$wgconf"
+        ! sudo -n test -f /etc/wireguard/wg0.conf || sudo -n mv -n /etc/wireguard/wg0.conf "/etc/wireguard/$tunnel.conf"
+    }
+    step "the tunnel to the VPS is named $tunnel"
+    check '! old_name'
+    fix 'rename_tunnel'
+
+    step "the tunnel marks its own packets"
+    check 'cmp claude-term/claude/wg-vps.conf /etc/systemd/system/wg-quick@wg-vps.service.d/mark.conf'
+    fix 'sudo -n install -D -m 644 claude-term/claude/wg-vps.conf /etc/systemd/system/wg-quick@wg-vps.service.d/mark.conf &&
+         sudo -n systemctl daemon-reload && sudo -n systemctl try-restart wg-quick@wg-vps'
+fi
+
+
+# ============================================================================
 # KEYS
 #
 # The only two files on this device that can't be downloaded again. Both go in
@@ -214,7 +194,7 @@ by_hand "On WSL set swap=0 under [wsl2] in .wslconfig and run wsl --shutdown. El
 # ============================================================================
 
 # This device's WireGuard config, which has its private key in it, and ssh key.
-wgconf=$HOME/.config/wireguard/wg0.conf
+wgconf=$HOME/.config/wireguard/$tunnel.conf
 sshkey=$HOME/.ssh/id_ed25519
 
 # True when home has a WireGuard config with its private key filled in.
@@ -334,8 +314,8 @@ save_keys() {
 # A fresh install has no keys, so ask for them. The three first run values mean
 # it's a new device, which gets new keys further down instead.
 if [ -z "$check_only" ] && [ -z "$addr" ] && at_terminal &&
-    { [ ! -f "$sshkey" ] || { ! has_wgconf && ! sudo -n test -f /etc/wireguard/wg0.conf; }; }; then
-    if ! restore_keys && ! has_wgconf && ! sudo -n test -f /etc/wireguard/wg0.conf; then
+    { [ ! -f "$sshkey" ] || { ! has_wgconf && ! sudo -n test -f /etc/wireguard/$tunnel.conf; }; }; then
+    if ! restore_keys && ! has_wgconf && ! sudo -n test -f /etc/wireguard/$tunnel.conf; then
         echo "Stopping here. Run setup.sh again to paste the note, or for a new device:"
         echo "  claude-term/setup.sh <its wg address> <vps endpoint ip> <vps wg public key>"
         exit 1
@@ -371,11 +351,11 @@ EOF
 
 # Get a config into home, one of three ways. umask 077 makes the new file
 # readable by me only.
-if sudo -n test -f /etc/wireguard/wg0.conf; then
+if sudo -n test -f /etc/wireguard/$tunnel.conf; then
     # 1. /etc/wireguard has one, so copy it if home doesn't.
     step "the WireGuard config is in home"
     check 'has_wgconf'
-    fix '(umask 077 && mkdir -p ~/.config/wireguard && sudo -n cat /etc/wireguard/wg0.conf > "$wgconf")'
+    fix '(umask 077 && mkdir -p ~/.config/wireguard && sudo -n cat /etc/wireguard/$tunnel.conf > "$wgconf")'
 elif [ -n "$addr" ]; then
     # 2. A first run with the three values, so make one with new keys. Without
     # wg installed they'd come out empty.
@@ -394,15 +374,15 @@ if has_wgconf; then
     # Copy it to where WireGuard looks. try-restart only restarts the tunnel if
     # it was already up.
     step "/etc/wireguard has the config from home"
-    check 'sudo -n cmp "$wgconf" /etc/wireguard/wg0.conf'
+    check 'sudo -n cmp "$wgconf" /etc/wireguard/$tunnel.conf'
     fix 'sudo -n install -d -m 700 /etc/wireguard &&
-         sudo -n install -m 600 "$wgconf" /etc/wireguard/wg0.conf &&
-         sudo -n systemctl try-restart wg-quick@wg0'
+         sudo -n install -m 600 "$wgconf" /etc/wireguard/$tunnel.conf &&
+         sudo -n systemctl try-restart wg-quick@$tunnel'
 
     # enable is for every boot, and --now starts it right away too.
     step "the tunnel is on and starts at boot"
-    check 'systemctl is-enabled wg-quick@wg0 && systemctl is-active wg-quick@wg0'
-    fix 'sudo -n systemctl enable --now wg-quick@wg0'
+    check 'systemctl is-enabled wg-quick@$tunnel && systemctl is-active wg-quick@$tunnel'
+    fix 'sudo -n systemctl enable --now wg-quick@$tunnel'
 fi
 
 
@@ -452,25 +432,123 @@ fix 'save_keys'
 
 
 # ============================================================================
-# LINKS IN HOME
+# HOME
 #
-# The scripts and docs are links into taproot, so a git pull updates them.
+# Claude Code, the scripts, dotfiles and Claude's settings, which home.sh explains.
 # ============================================================================
 
-# -ef is true when both names lead to the same file.
-for script in claude-vps unlock-vps vault-pull vault-push; do
-    step "$script is linked into ~/.local/bin"
-    check '[ ~/.local/bin/$script -ef claude-term/$script ]'
-    fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/claude-term/$script" ~/.local/bin/$script'
-done
+claude-term/home.sh ${check_only:+--check} || { drift=1 failed=1; }
 
-# Only the desktop has the NVIDIA card pi-term needs, and WSL puts its tools here.
-if [ -x /usr/lib/wsl/lib/nvidia-smi ]; then
-    step "pi-term is linked into ~/.local/bin"
-    check '[ ~/.local/bin/pi-term -ef pi-term/pi-term ]'
-    fix 'ln -sfn "$repo/pi-term/pi-term" ~/.local/bin/pi-term'
 
-    # The desktop is the only device that saves itself to Windows.
+# ============================================================================
+# THE CLAUDE USER
+#
+# On the desktop Claude runs as its own user with no sudo, on Mullvad and the VPS
+# only. The firewall goes by its user ID, which can't be 1000 or pi's 1500, since
+# WSL distros share one network.
+# ============================================================================
+
+as_claude() { sudo -n -H -u claude env -C /home/claude PATH=/home/claude/.local/bin:/usr/local/bin:/usr/bin:/bin sh -c "$1"; }
+
+# Hands over a file from my home that claude needs a copy of.
+to_claude() { sudo -n install -D -o claude -g claude -m "$1" "$2" "/home/claude/$3"; }
+
+# Old chats keep working if their folder has the new home's name.
+move_in() {
+    sudo -n install -d -o claude -g claude -m 700 /home/claude/.claude &&
+        tar cf - -C ~/.claude projects history.jsonl | as_claude 'tar xf - -C ~/.claude --no-same-owner' &&
+        as_claude 'cd ~/.claude/projects && for d in -home-isaac*; do
+            [ ! -d "$d" ] || mv -nT "$d" "-home-claude${d#-home-isaac}"; done; touch ~/.claude/.moved-in'
+}
+
+if [ -n "$desktop" ]; then
+    step "there's a claude user with ID 1600"
+    check '[ "$(id -u claude)" = 1600 ]'
+    fix 'sudo -n useradd -u 1600 -U -m -s /bin/bash claude && sudo -n passwd -q -l claude'
+
+    step "claude has no groups or spare user IDs"
+    check '[ "$(id -nG claude)" = claude ] && ! grep "^claude:" /etc/subuid /etc/subgid'
+    fix 'sudo -n usermod -G "" claude && sudo -n sed -i "/^claude:/d" /etc/subuid /etc/subgid'
+
+    step "the homes are closed to each other"
+    check '[ "$(stat -c %a ~)" = 700 ] && [ "$(stat -c %a /home/claude)" = 700 ]'
+    fix 'chmod 700 ~ && sudo -n chmod 700 /home/claude'
+
+    step "claude's firewall rules are in place"
+    check 'cmp claude-term/claude/firewall.nft /etc/claude-term/firewall.nft'
+    fix 'sudo -n install -D -m 644 claude-term/claude/firewall.nft /etc/claude-term/firewall.nft &&
+         sudo -n systemctl try-reload-or-restart claude-firewall 2>/dev/null; true'
+
+    for script in vpn session stop; do
+        step "claude's $script script is in place"
+        check 'cmp claude-term/claude/$script /usr/local/lib/claude-term/$script'
+        fix 'sudo -n install -D -m 755 claude-term/claude/$script /usr/local/lib/claude-term/$script'
+    done
+
+    for unit in claude-firewall claude-vpn claude-session; do
+        step "$unit.service is in place"
+        check 'cmp claude-term/claude/$unit.service /etc/systemd/system/$unit.service'
+        fix 'sudo -n install -m 644 claude-term/claude/$unit.service /etc/systemd/system/$unit.service &&
+             sudo -n systemctl daemon-reload'
+    done
+
+    step "claude's firewall is on and starts at boot"
+    check 'systemctl is-enabled claude-firewall && systemctl is-active claude-firewall && sudo -n nft list chain inet claude_term only_mullvad | grep "skuid 1600"'
+    fix 'sudo -n systemctl enable -q claude-firewall && sudo -n systemctl restart claude-firewall'
+
+    step "there's a Mullvad config for claude"
+    check 'grep "^PrivateKey *= *." ~/.config/wireguard/wg-claude.conf && [ "$(stat -c %a ~/.config/wireguard/wg-claude.conf)" = 600 ]'
+    by_hand "claude has no internet without it. See Mullvad in the README"
+
+    step "claude's tunnel is up and starts at boot"
+    check 'systemctl is-enabled claude-vpn && systemctl is-active claude-vpn && [ -d /sys/class/net/wg-claude ]'
+    fix 'sudo -n systemctl enable -q claude-vpn && sudo -n systemctl restart claude-vpn'
+
+    step "claude comes out at Mullvad"
+    check 'as_claude "curl -fsS -m 10 https://am.i.mullvad.net/connected" | grep "^You are connected"'
+    fix 'sudo -n systemctl restart claude-vpn'
+
+    for file in id_ed25519 id_ed25519.pub config; do
+        step "claude has this device's ssh $file"
+        check 'sudo -n cmp ~/.ssh/$file /home/claude/.ssh/$file'
+        fix 'sudo -n install -d -o claude -g claude -m 700 /home/claude/.ssh && to_claude 600 ~/.ssh/$file .ssh/$file'
+    done
+
+    step "claude can reach the VPS"
+    check 'as_claude "timeout 15 ssh -o BatchMode=yes vps true"'
+    by_hand "The VPS or the tunnel may be down, see ~/README.md"
+
+    step "claude has its own taproot"
+    check 'as_claude "git -C ~/taproot rev-parse HEAD"'
+    fix 'as_claude "git clone -q https://github.com/overshard/taproot ~/taproot"'
+
+    step "claude has the old chats"
+    check 'sudo -n test -f /home/claude/.claude/.moved-in'
+    fix 'move_in'
+
+    step "claude has the vault mirror"
+    check 'as_claude "git -C ~/memory rev-parse --verify HEAD"'
+    fix 'as_claude "VAULT_PULL_TIMEOUT=600 ~/taproot/claude-term/vault-pull"'
+
+    for script in start-claude stop-claude; do
+        step "$script is linked into ~/.local/bin"
+        check '[ ~/.local/bin/$script -ef claude-term/$script ]'
+        fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/claude-term/$script" ~/.local/bin/$script'
+    done
+
+    # Runs claude's own copy, so nothing it can edit is ever run as me.
+    [ ! -t 1 ] || echo "claude's home:"
+    as_claude "~/taproot/claude-term/home.sh ${check_only:+--check}" || { drift=1 failed=1; }
+fi
+
+
+# ============================================================================
+# BACKUP
+#
+# The desktop is the only device that saves itself to Windows.
+# ============================================================================
+
+if [ -n "$desktop" ]; then
     step "wsl-backup is linked into ~/.local/bin"
     check '[ ~/.local/bin/wsl-backup -ef backup/wsl-backup ]'
     fix 'ln -sfn "$repo/backup/wsl-backup" ~/.local/bin/wsl-backup'
@@ -482,114 +560,6 @@ if [ -x /usr/lib/wsl/lib/nvidia-smi ]; then
     step "the backup's password is saved in Bitwarden"
     check 'backup/wsl-backup saved'
     fix 'backup/wsl-backup password'
-fi
-
-# --backup keeps whatever was there before as <name>.before-client.
-step "~/README.md links to taproot"
-check '[ ~/README.md -ef claude-term/README.md ]'
-fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/claude-term/README.md" ~/README.md'
-
-# This lives in the vault mirror, so an edit on the VPS reaches every device.
-step "~/CLAUDE.md links to the vault"
-check '[ "$(readlink ~/CLAUDE.md)" = memory/client.md ]'
-fix 'ln -sfn --backup=simple --suffix=.before-client memory/client.md ~/CLAUDE.md'
-
-
-# ============================================================================
-# DOTFILES
-#
-# Links into taproot too, so an edit there reaches every device after a git pull.
-# ============================================================================
-
-# Each of these goes in home with a dot in front, like ~/.tmux.conf.
-for file in bash_aliases gitconfig tmux.conf; do
-    step "~/.$file links to taproot"
-    check '[ ~/.$file -ef dotfiles/$file ]'
-    fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/dotfiles/$file" ~/.$file'
-done
-
-step "the nvim config links to taproot"
-check '[ ~/.config/nvim/init.lua -ef dotfiles/nvim/init.lua ]'
-fix 'mkdir -p ~/.config/nvim &&
-     ln -sfn --backup=simple --suffix=.before-client "$repo/dotfiles/nvim/init.lua" ~/.config/nvim/init.lua'
-
-# The file tree on F2 and F3. nvim loads anything in this folder by itself, so
-# there's no plugin manager. It's pinned to v1.18.0 by its commit. To update it,
-# change both.
-nvim_tree=$HOME/.local/share/nvim/site/pack/taproot/start/nvim-tree.lua
-step "nvim has its file tree"
-check '[ "$(git -C "$nvim_tree" rev-parse HEAD)" = 531b807b8f0d6f75016a0ee1e0cd5ce2086e9d95 ]'
-fix 'rm -rf "$nvim_tree" &&
-     git -c advice.detachedHead=false clone -q --depth 1 --branch v1.18.0 https://github.com/nvim-tree/nvim-tree.lua "$nvim_tree"'
-
-
-# ============================================================================
-# CLAUDE'S SETTINGS
-#
-# The model, permissions, status line and hooks every device shares. Settings
-# that are only on this device are kept.
-# ============================================================================
-
-# Prints a JSON file, or an empty object when it's missing or empty.
-json() { if [ -s "$1" ]; then cat "$1"; else echo '{}'; fi; }
-
-# Prints this device's settings with the repo's laid over them. A list in the
-# repo's replaces the device's whole list.
-merged_settings() {
-    { json ~/.claude/settings.json; cat claude-term/claude-settings.json; } |
-        jq -S -s '.[0] * .[1]'
-}
-
-# If laying them over changes nothing, they're already there. The fix writes a
-# temporary file first, so a failure can't leave the settings half written.
-step "Claude has the repo's settings"
-check 'jq -e . ~/.claude/settings.json && [ "$(merged_settings)" = "$(jq -S . ~/.claude/settings.json)" ]'
-fix 'mkdir -p ~/.claude && merged_settings > ~/.claude/settings.json.tmp &&
-     mv ~/.claude/settings.json.tmp ~/.claude/settings.json'
-
-# This one setting only works from ~/.claude.json, which Claude keeps its own
-# state in, so the fix changes that one line and keeps the rest.
-step "claude opens in the agents view"
-check '[ "$(jq .defaultToAgentsView ~/.claude.json)" = true ]'
-fix '(umask 077 && json ~/.claude.json |
-     jq ".defaultToAgentsView = true" > ~/.claude.json.tmp && mv ~/.claude.json.tmp ~/.claude.json)'
-
-# Claude asks to trust home every time, since it never saves a yes there, but it
-# does keep one set by hand. It also asks once for each repo it makes a worktree
-# in, which no permission rule turns off, so this one is trusted too. Other repos
-# still ask on their own.
-for folder in "$HOME" "$repo"; do
-    step "Claude trusts $folder"
-    check 'jq -e --arg folder "$folder" ".projects[\$folder].hasTrustDialogAccepted" ~/.claude.json'
-    fix '(umask 077 && json ~/.claude.json |
-         jq --arg folder "$folder" ".projects[\$folder].hasTrustDialogAccepted = true" > ~/.claude.json.tmp &&
-         mv ~/.claude.json.tmp ~/.claude.json)'
-done
-
-
-# ============================================================================
-# THE VAULT AND TAPROOT
-#
-# Only checked, never changed. Pulling taproot is left to a person, since this
-# script is running out of it.
-# ============================================================================
-
-# The read-only copy of the vault. One that was cut off has no commit yet.
-step "the vault mirror is at ~/memory"
-check 'git -C ~/memory rev-parse --verify HEAD'
-by_hand "Run vault-pull once ssh vps works"
-
-# Clients never commit, so an edit here is a mistake or something unfinished.
-step "taproot has no local changes"
-check '[ -z "$(git status --porcelain -uno 2>&1)" ]'
-by_hand "See git -C $repo status"
-
-# Counts the commits GitHub has and this device doesn't. Skipped when GitHub
-# can't be reached.
-if timeout 10 git fetch -q 2>/dev/null; then
-    step "taproot is up to date"
-    check '[ "$(git rev-list --count HEAD..@{u} || echo 0)" = 0 ]'
-    by_hand "Run git -C $repo pull --ff-only and then setup.sh"
 fi
 
 

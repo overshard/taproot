@@ -38,6 +38,11 @@ There's no browser in the container. `browser` in `containers/claude/scripts` dr
 
 Desktop WSL, laptop WSL and the phone each have a claude-term, a thin client of the VPS set up by `claude-term/setup.sh`, with WireGuard, ssh and a read-only copy of the vault.
 
+`setup.sh` looks after the system and `home.sh` after home, with the words they share in `steps.sh`. On the desktop Claude runs as the `claude` user with ID 1600, and `claude-term/claude` has its firewall, tunnel and session. `setup.sh` runs `home.sh` again as `claude`, from `/home/claude/taproot`, so nothing `claude` can edit is ever run as `isaac` or root. Keep it that way.
+
+- Test a firewall change by cutting the tunnel during a download and counting what leaves `eth0`.
+- `setup.sh` run by `claude` only does `home.sh`.
+
 ## pi-term
 
 The desktop's WSL distro for local AI, set up by `pi-term/setup.sh` and looked after from `claude-term` with `pi-term/pi-term`. `pi-term/README.md` explains the two users, the firewall and the backups.

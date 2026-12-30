@@ -13,6 +13,8 @@ use a terminal.
 | `claude-vps` | Remote control is down or Claude needs a fresh `/login` |
 | `ssh vps` | A shell on the VPS, then `sudo docker exec -it -u dev claude bash` for the container |
 | `vault-pull` | `~/memory` is empty or old |
+| `start-claude` | Desktop only. Starts Claude, or goes back to it. `Ctrl+b d` leaves it running |
+| `stop-claude` | Desktop only. Stops it, waits for its chat to reach the vault, and backs up |
 | `~/taproot/claude-term/setup.sh --check` | See if anything here has drifted |
 | `~/taproot/claude-term/setup.sh` | Fix whatever has drifted |
 
@@ -36,11 +38,47 @@ its business.
 Claude runs `setup.sh --check` when a session starts here, so drift shows up
 in the session.
 
+## Two users on the desktop
+
+On the desktop Claude runs as its own user, `claude`, like `pi` does in
+[pi-term](../pi-term/README.md). `isaac` has `sudo`, runs `setup.sh` and looks after
+the keys. `claude` has:
+
+- No `sudo`, and it can't open `/home/isaac`.
+- Its own Claude login, chats, `~/taproot` and `~/memory`, and a copy of this device's
+  ssh key.
+- C:, D: and Windows programs, and ssh to the VPS as `debian`.
+- The internet only through Mullvad. The rules go by its user ID, 1600.
+
+It's there to keep a mistake small and isn't a wall. Windows programs don't go
+through Mullvad, `wsl.exe` can open a root shell in here, and the VPS login has
+`sudo`. `pi` gets none of those.
+
+To look in its home, use `sudo -iu claude`.
+
+## Mullvad
+
+Everything `claude` does goes through `wg-claude`, a plain WireGuard tunnel to
+Mullvad, DNS included, apart from ssh to the VPS over `wg-vps`. When Mullvad is down
+`claude` has no internet, so Claude stops too. `isaac` and `apt` don't use it.
+
+To set it up or change servers, make a WireGuard configuration for Linux on
+mullvad.net with one server and only IPv4, then run this as `isaac`, paste the file,
+and press Enter and `Ctrl+D`:
+
+```sh
+(umask 077; cat > ~/.config/wireguard/wg-claude.conf)
+sudo systemctl restart claude-vpn
+```
+
+Keep it in Bitwarden as `Secure Note -- Wireguard Config claude-term`. Use a
+different server than `pi-term`.
+
 ## A fresh WSL distro
 
 WSL distros share one network, so only one of them can run the tunnel. If an old
 one has it, turn it off there first with
-`sudo systemctl disable --now wg-quick@wg0`.
+`sudo systemctl disable --now wg-quick@wg-vps`, or `wg-quick@wg0` on the laptop.
 
 From PowerShell, and pick `isaac` when it asks for a username:
 
@@ -104,7 +142,8 @@ terminal again like above, run `vault-pull` and it's done.
 ## How it's laid out
 
 - `~/.config/wireguard/wg0.conf` is this device's WireGuard config, with its
-  private key, and `/etc/wireguard/wg0.conf` is a copy of it. Edit the one in
+  private key, and `/etc/wireguard/wg0.conf` is a copy of it. The desktop calls it
+  `wg-vps`, since it has other tunnels too. Edit the one in
   home. The VPS is 10.77.0.1 over the tunnel.
 - `~/.ssh/id_ed25519` is this device's ssh key. `setup.sh` asks to
   save both keys in Bitwarden, and asks again if either changes.
@@ -116,7 +155,9 @@ terminal again like above, run `vault-pull` and it's done.
 
 ## If something's off
 
-- `ssh vps` times out: the VPS or the tunnel is down. For the tunnel, `sudo systemctl restart wg-quick@wg0`.
+- `ssh vps` times out: the VPS or the tunnel is down. For the tunnel, `sudo systemctl restart wg-quick@wg0`, or `wg-quick@wg-vps` on the desktop.
+- Claude says it can't connect on the desktop: `sudo systemctl restart claude-vpn`, and
+  `sudo wg show wg-claude` says if Mullvad answered. If it didn't, pick another server.
 - `unlock-vps` only says `active`: it's unlocked and Docker is up.
 - On WSL, systemd has to be on, `systemd=true` under `[boot]` in
   `/etc/wsl.conf` and then `wsl --shutdown` from Windows.
