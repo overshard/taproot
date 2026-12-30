@@ -68,9 +68,15 @@ healthy() {
     length=$(probe "$1" -show_entries format=duration -of default=nw=1:nk=1)
     for part_of in 0.15 0.4 0.65 0.85; do
         at=$(echo "$length $part_of" | awk '{ printf "%d", $1 * $2 }')
-        score=$("$bin/ffmpeg.exe" -hide_banner -nostdin -ss "$at" -t 4 -i "$(wslpath -w "$1")" -ss "$at" -t 4 -i "$(wslpath -w "$2")" \
-            -lavfi '[0:v:0]format=yuv420p10le[a];[1:v:0]format=yuv420p10le[b];[a][b]ssim' -f null - 2>&1 | grep -o 'SSIM Y:[0-9.]*' | cut -d: -f2)
-        echo "${score:-0}" | awk '{ exit !($1 >= 0.92) }' || { problem="it doesn't match the original at ${at}s, scoring ${score:-nothing}"; return 1; }
+        # mkv rounds times to the millisecond, which can pair up the wrong frames,
+        # so match them by number when matching them by time doesn't work.
+        good=
+        for by in '' 'setpts=N/24/TB,'; do
+            score=$("$bin/ffmpeg.exe" -hide_banner -nostdin -ss "$at" -t 4 -i "$(wslpath -w "$1")" -ss "$at" -t 4 -i "$(wslpath -w "$2")" \
+                -lavfi "[0:v:0]${by}format=yuv420p10le[a];[1:v:0]${by}format=yuv420p10le[b];[a][b]ssim" -f null - 2>&1 | grep -o 'SSIM Y:[0-9.]*' | cut -d: -f2)
+            echo "${score:-0}" | awk '{ exit !($1 >= 0.92) }' && { good=1; break; }
+        done
+        [ -n "$good" ] || { problem="it doesn't match the original at ${at}s, scoring ${score:-nothing}"; return 1; }
     done
 }
 
