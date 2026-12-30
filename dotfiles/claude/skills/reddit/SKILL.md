@@ -1,11 +1,11 @@
 ---
 name: reddit
-description: Read Reddit through the signed in account in the browser at browser.bythewood.me. Invoke for anything on Reddit, like what people think of something, a thread, a subreddit, the home feed or a search, for joining or leaving subreddits, and whenever a web search points at a Reddit thread. Reddit refuses this box when it isn't signed in, so curl, web fetch and web search don't work for it.
+description: Read Reddit through the signed in account in the `browser` command's Brave. Invoke for anything on Reddit, like what people think of something, a thread, a subreddit, the home feed or a search, for joining or leaving subreddits, and whenever a web search points at a Reddit thread. Reddit refuses servers and VPNs that aren't signed in, so curl, web fetch and web search don't work for it.
 ---
 
 # Reddit
 
-Reddit blocks the VPS's address for anybody signed out, and Brave keeps an account signed
+Reddit blocks the VPS and Mullvad for anybody signed out, and Brave keeps an account signed
 in that gets through. So everything on Reddit goes through `browser`, and the browser
 skill's rules on tabs, handoff and cleanup apply here too, so read that one first.
 

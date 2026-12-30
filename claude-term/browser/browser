@@ -1,0 +1,50 @@
+#!/bin/sh
+#
+# browser
+#
+# Claude's own Brave on the desktop. It starts when it's needed, stops after half
+# an hour without use, and http://localhost:8601 in a Windows browser shows it.
+#
+#   browser start | stop | status
+#
+# Every other command is containers/claude/scripts/browser.js, which says what
+# each one takes.
+
+here=$(dirname "$(readlink -f "$0")")
+state=$HOME/.cache/claude-browser
+site=http://localhost:8601
+
+[ "$(id -un)" = claude ] || { echo "Only the claude user has a browser. Use start-claude, or sudo -iu claude" >&2; exit 1; }
+
+running() { [ -f "$state/lock" ] && ! flock -n "$state/lock" true; }
+ready() { curl -fs -m 2 -o /dev/null http://127.0.0.1:9333/json/version && curl -s -m 2 -o /dev/null $site; }
+
+start() {
+    running && ready && return
+    mkdir -p -m 700 "$state"
+    # -f so it outlives the command that started it.
+    running || setsid -f "$here/run" > "$state/log" 2>&1 < /dev/null
+    tries=0
+    until ready; do
+        [ $tries -lt 60 ] || { echo "The browser didn't start:" >&2; tail -n 15 "$state/log" >&2; exit 1; }
+        sleep 0.5
+        tries=$((tries + 1))
+    done
+}
+
+case ${1:-} in
+start) start; echo "Running, see it at $site" ;;
+stop)
+    running || { echo "It isn't running."; exit 0; }
+    kill -TERM "$(cat "$state/pid")"
+    timeout 30 flock "$state/lock" true || { echo "It didn't stop within 30 seconds, see $state/log" >&2; exit 1; }
+    echo "Stopped." ;;
+status) if running; then echo "Running, see it at $site"; else echo "Not running."; fi ;;
+*)
+    start
+    touch "$state/used"
+    # Isaac may take hours to get to it.
+    case "$1 ${3:-}" in handoff* | "-t handoff") touch -d '+8 hours' "$state/used" ;; esac
+    export BROWSER_HOST=127.0.0.1 BROWSER_PORT=9333 BROWSER_SITE=$site BROWSER_PUSH=off
+    exec bun "$here/../../containers/claude/scripts/browser.js" "$@" ;;
+esac

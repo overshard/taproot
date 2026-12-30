@@ -56,6 +56,35 @@ through Mullvad, `wsl.exe` can open a root shell in here, and the VPS login has
 
 To look in its home, use `sudo -iu claude`.
 
+## What Claude asks about first
+
+On the desktop Claude stops and asks before it:
+
+- Changes anything on C:, D: or another Windows drive.
+- Runs a Windows program.
+- Reads the logins of a program on Windows, like a browser's.
+- Uses the VPS to reach the web, since that goes around Mullvad.
+
+Reading the drives, copying from them and normal work on the VPS don't ask. The rules
+are in `claude/ask-first` and `setup.sh` installs them as root, so Claude can't change
+them. They catch what Claude would normally type and aren't a wall. After changing them
+run `claude/ask-first.test`.
+
+## Claude's browser
+
+On the desktop Claude has its own Brave, which goes through Mullvad too. It starts when
+Claude needs it and stops after half an hour without use, or with `stop-claude`.
+
+Open <http://localhost:8601> in a Windows browser to watch it, sign in to something or do
+a captcha. There's no password, since only this machine can open it, and `pi` is blocked
+from it. Sign in to X and Reddit there once for Claude's X and Reddit skills to work.
+
+Logins are kept in `/home/claude/.config/claude-browser` and are in the backup. Claude can
+use anything that's signed in, so keep Google, banks, Bitwarden and GitHub out of it. To
+start over, run `browser stop` and delete that folder as `claude`.
+
+Brave updates with `apt`. KasmVNC, the viewer, is pinned in `setup.sh`.
+
 ## Mullvad
 
 Everything `claude` does goes through `wg-claude`, a plain WireGuard tunnel to
@@ -158,6 +187,9 @@ terminal again like above, run `vault-pull` and it's done.
 - `ssh vps` times out: the VPS or the tunnel is down. For the tunnel, `sudo systemctl restart wg-quick@wg0`, or `wg-quick@wg-vps` on the desktop.
 - Claude says it can't connect on the desktop: `sudo systemctl restart claude-vpn`, and
   `sudo wg show wg-claude` says if Mullvad answered. If it didn't, pick another server.
+- <http://localhost:8601> doesn't load: the browser isn't running. Ask Claude to start it, or
+  run `sudo -iu claude browser start`. `/home/claude/.cache/claude-browser/log` says why it
+  won't.
 - `unlock-vps` only says `active`: it's unlocked and Docker is up.
 - On WSL, systemd has to be on, `systemd=true` under `[boot]` in
   `/etc/wsl.conf` and then `wsl --shutdown` from Windows.

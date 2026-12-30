@@ -455,6 +455,18 @@ as_claude() { sudo -n -H -u claude env -C /home/claude PATH=/home/claude/.local/
 # Hands over a file from my home that claude needs a copy of.
 to_claude() { sudo -n install -D -o claude -g claude -m "$1" "$2" "/home/claude/$3"; }
 
+# What the browser is made of, by checksum. To update KasmVNC change both of its lines.
+brave_key='c85e85aa3d1783ffaa649ee8dbbc22af7f87192d304602d37e3018226b394788  /usr/share/keyrings/brave-browser-archive-keyring.gpg'
+kasm_version=1.5.2
+kasm_deb=6ed957163275088a5ce52b525f82f145014e3289699d576ce26745a4249407f8
+
+# Downloads $2 to $got, and fails if its checksum isn't the one in $1. apt has to be
+# able to read it, so the folder is open.
+download() {
+    got=$(mktemp -d)/${2##*/} && chmod 755 "${got%/*}" &&
+        curl -fsSL -o "$got" "$2" && echo "${1%% *}  $got" | sha256sum -c
+}
+
 # Old chats keep working if their folder has the new home's name.
 # The names start with a dash, so they need the ./ in front.
 rename_chats='cd ~/.claude/projects && for d in ./-home-isaac*; do
@@ -486,11 +498,16 @@ if [ -n "$desktop" ]; then
     fix 'sudo -n install -D -m 644 claude-term/claude/firewall.nft /etc/claude-term/firewall.nft &&
          sudo -n systemctl try-reload-or-restart claude-firewall 2>/dev/null; true'
 
-    for script in vpn session stop; do
+    for script in vpn session stop ask-first; do
         step "claude's $script script is in place"
         check 'cmp claude-term/claude/$script /usr/local/lib/claude-term/$script'
         fix 'sudo -n install -D -m 755 claude-term/claude/$script /usr/local/lib/claude-term/$script'
     done
+
+    # Owned by root, so claude can't change what it has to ask about.
+    step "Claude Code has the rules for asking first"
+    check 'cmp claude-term/claude/managed-settings.json /etc/claude-code/managed-settings.json'
+    fix 'sudo -n install -D -m 644 claude-term/claude/managed-settings.json /etc/claude-code/managed-settings.json'
 
     for unit in claude-firewall claude-vpn claude-session; do
         step "$unit.service is in place"
@@ -528,6 +545,30 @@ if [ -n "$desktop" ]; then
     step "claude has its own taproot"
     check 'as_claude "git -C ~/taproot rev-parse HEAD"'
     fix 'as_claude "git clone -q https://github.com/overshard/taproot ~/taproot"'
+
+    step "apt trusts Brave's key"
+    check 'echo "$brave_key" | sha256sum -c'
+    fix 'download "$brave_key" https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg &&
+         sudo -n install -m 644 "$got" /usr/share/keyrings/brave-browser-archive-keyring.gpg'
+
+    step "apt has Brave's packages"
+    check 'cmp pi-term/files/brave.list /etc/apt/sources.list.d/brave-browser-release.list'
+    fix 'sudo -n install -m 644 pi-term/files/brave.list /etc/apt/sources.list.d/brave-browser-release.list'
+
+    for package in brave-browser openbox x11-xserver-utils fonts-liberation fonts-noto-core fonts-noto-color-emoji; do
+        step "$package is installed"
+        check 'dpkg-query -W -f="\${db:Status-Abbrev}" $package | grep "^ii"'
+        fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'
+    done
+
+    step "KasmVNC $kasm_version is installed"
+    check 'dpkg-query -W -f="\${db:Status-Abbrev} \${Version}" kasmvncserver | grep "^ii *$kasm_version"'
+    fix 'download "$kasm_deb" https://github.com/kasmtech/KasmVNC/releases/download/v$kasm_version/kasmvncserver_debian_trixie_${kasm_version}_amd64.deb &&
+         sudo -n apt-get install -y -qq "$got"'
+
+    step "Brave's extras are turned off"
+    check 'cmp claude-term/browser/policies.json /etc/brave/policies/managed/claude.json'
+    fix 'sudo -n install -D -m 644 claude-term/browser/policies.json /etc/brave/policies/managed/claude.json'
 
     step "claude has the old chats"
     check 'sudo -n test -f /home/claude/.claude/.moved-in'

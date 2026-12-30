@@ -12,5 +12,9 @@
 /home/*/.claude/plugins
 /home/*/.claude/shell-snapshots
 /home/*/.config/wsl-backup
+/home/*/.config/claude-browser/*Cache*
+/home/*/.config/claude-browser/*_cache
+/home/*/.config/claude-browser/Default/*Cache*
+/home/*/.config/claude-browser/Default/Service Worker/*Cache*
 node_modules
 .venv

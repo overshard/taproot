@@ -1,0 +1,102 @@
+#!/bin/sh
+#
+# run
+#
+# Claude's Brave on a screen nobody sees until they open http://localhost:8601.
+# KasmVNC is the screen and the viewer, page.js is the only way in to it, and
+# Brave comes back if its last window is closed. `browser start` runs this as
+# claude, and it stops by itself once nobody has used it for half an hour.
+
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+state=$HOME/.cache/claude-browser
+# In .config and not .local/share, since wsl-backup skips that and this has logins.
+profile=$HOME/.config/claude-browser
+size=1280x800
+idle=30
+
+mkdir -p -m 700 "$state" "$profile/Default"
+
+# Held for as long as this runs, and not by anything it starts. That's how
+# `browser` knows whether it's running.
+exec 9> "$state/lock"
+flock -n 9 || exit 0
+echo $$ > "$state/pid"
+touch "$state/used"
+
+export DISPLAY=:16
+rm -f /tmp/.X16-lock /tmp/.X11-unix/X16
+
+# A page open in this same Brave could reach the viewer's port as claude, so it has
+# a new password every time that only page.js knows.
+password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+(umask 077; rm -f "$state/passwd"; printf '%s\n%s\n' "$password" "$password" | kasmvncpasswd -u claude -w "$state/passwd" >/dev/null)
+
+# WSL distros share abstract sockets, so there's none for pi to find. publicIP
+# stops a lookup of this machine's address.
+Xkasmvnc "$DISPLAY" -geometry "$size" -depth 24 \
+    -interface 127.0.0.1 -websocketPort 8600 -httpd /usr/share/kasmvnc/www \
+    -KasmPasswordFile "$state/passwd" -SecurityTypes None -sslOnly 0 -AlwaysShared \
+    -nolisten tcp -nolisten local -publicIP 127.0.0.1 -FrameRate 30 9>&- &
+x=$!
+
+page='' watch='' brave=''
+stop() {
+    trap - TERM INT EXIT
+    [ -z "$watch" ] || kill "$watch" 2>/dev/null || true
+    # Brave writes its profile out before it quits, so it gets a while.
+    if [ -n "$brave" ]; then
+        kill -TERM "$brave" 2>/dev/null || true
+        wait "$brave" 2>/dev/null || true
+    fi
+    kill $page $x 2>/dev/null || true
+    wait
+    exit 0
+}
+trap stop TERM INT EXIT
+
+tries=0
+until [ -S /tmp/.X11-unix/X16 ]; do
+    kill -0 "$x" && [ $tries -lt 50 ] || exit 1
+    sleep 0.2
+    tries=$((tries + 1))
+done
+
+openbox --config-file "$here/rc.xml" 9>&- &
+VIEWER_PASSWORD=$password bun "$here/page.js" 9>&- &
+page=$!
+
+# True while somebody has the viewer open, which is port 8600, or 2198 in hex.
+watched() { grep -q ':2198 [0-9A-F]*:[0-9A-F]* 01 ' /proc/net/tcp; }
+
+# The screen takes the viewer's size and keeps it, so put it back after they leave.
+# `browser` touches the used file, and handoff sets it hours ahead.
+while sleep 15; do
+    if watched; then
+        [ "$(stat -c %Y "$state/used")" -gt "$(date +%s)" ] || touch "$state/used"
+        continue
+    fi
+    xrandr | grep -q "current ${size%x*} x ${size#*x}," || xrandr -s "$size" || true
+    [ $(($(date +%s) - $(stat -c %Y "$state/used"))) -lt $((idle * 60)) ] || kill -TERM $$
+done 9>&- &
+watch=$!
+
+# There's no policy for the sidebar button, so a new profile starts with it off.
+prefs=$profile/Default/Preferences
+[ -f "$prefs" ] || echo '{"brave":{"show_side_panel_button":false}}' > "$prefs"
+
+while kill -0 "$x" 2>/dev/null; do
+    rm -f "$profile"/Singleton*
+    # Brave marks a quit on SIGTERM as a crash, so say the last exit was clean.
+    sed -i 's/"exit_type":"[^"]*"/"exit_type":"Normal"/; s/"exited_cleanly":false/"exited_cleanly":true/' "$prefs"
+    # Not brave-browser, since that's a script and wouldn't pass on a TERM.
+    /opt/brave.com/brave/brave --user-data-dir="$profile" \
+        --remote-debugging-port=9333 \
+        --no-first-run --no-default-browser-check --password-store=basic \
+        --force-dark-mode --hide-crash-restore-bubble \
+        about:blank 9>&- &
+    brave=$!
+    wait "$brave" || true
+    sleep 1
+done

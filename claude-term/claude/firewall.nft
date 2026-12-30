@@ -35,6 +35,14 @@ table inet claude_term {
         meta skuid 1600 oifname != "lo" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } counter reject
         meta skuid 1600 oifname != "lo" ip6 daddr { fc00::/7, fe80::/10 } counter reject
     }
+    # Claude's browser listens on localhost, which every distro and Windows share. Only
+    # claude gets the viewer and DevTools behind the page, and pi doesn't get the page.
+    chain browser {
+        type filter hook output priority 0; policy accept;
+        meta mark 1600 accept
+        oifname "lo" tcp dport { 8600, 9333 } meta skuid != 1600 counter reject with tcp reset
+        oifname "lo" tcp dport 8601 meta skuid 1500 counter reject with tcp reset
+    }
     chain nat {
         type nat hook postrouting priority 100; policy accept;
         meta mark 1600 accept

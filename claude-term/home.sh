@@ -60,7 +60,21 @@ if [ -x /usr/lib/wsl/lib/nvidia-smi ]; then
     step "pi-term is linked into ~/.local/bin"
     check '[ ~/.local/bin/pi-term -ef pi-term/pi-term ]'
     fix 'ln -sfn "$repo/pi-term/pi-term" ~/.local/bin/pi-term'
+fi
 
+# Only the claude user has a browser, and the skills that go with it.
+if [ "$(id -un)" = claude ]; then
+    step "browser is linked into ~/.local/bin"
+    check '[ ~/.local/bin/browser -ef claude-term/browser/browser ]'
+    fix 'ln -sfn "$repo/claude-term/browser/browser" ~/.local/bin/browser'
+
+    for skill in claude-term/browser/skill dotfiles/claude/skills/x dotfiles/claude/skills/reddit; do
+        name=${skill##*/}
+        [ "$name" != skill ] || name=browser
+        step "Claude has the $name skill"
+        check '[ ~/.claude/skills/$name -ef $skill ]'
+        fix 'mkdir -p ~/.claude/skills && ln -sfn "$repo/$skill" ~/.claude/skills/$name'
+    done
 fi
 
 # --backup keeps whatever was there before as <name>.before-client.

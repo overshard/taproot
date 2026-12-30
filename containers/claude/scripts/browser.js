@@ -4,7 +4,8 @@
 //
 // Drive the Brave at browser.bythewood.me from this container, over the
 // DevTools port on the orchard-browser network. Every click and key is a real
-// input event, and Isaac sees the same window through the site.
+// input event, and Isaac sees the same window through the site. The desktop's
+// claude-term/browser runs it too, against its own Brave.
 //
 //   browser tabs                     list the open tabs
 //   browser new [url]                open a tab and print its id
@@ -23,9 +24,9 @@
 // Commands act on the tab named by -t <id> or $BROWSER_TAB, or the first tab.
 //
 
-const HOST = "orchard-browser-vnc";
-const PORT = 9223;
-const SITE = "https://browser.bythewood.me";
+const HOST = process.env.BROWSER_HOST || "orchard-browser-vnc";
+const PORT = process.env.BROWSER_PORT || 9223;
+const SITE = process.env.BROWSER_SITE || "https://browser.bythewood.me";
 
 const args = process.argv.slice(2);
 let tab = process.env.BROWSER_TAB || "";
@@ -176,7 +177,13 @@ const run = {
 	async text(selector) {
 		const c = await connect();
 		const pick = selector ? `document.querySelector(${JSON.stringify(selector)})` : "document.body";
-		const t = await evaluate(c, `(${pick}?.innerText ?? "").replace(/\\n{3,}/g, "\\n\\n")`);
+		const read = () => evaluate(c, `(${pick}?.innerText ?? "").replace(/\\n{3,}/g, "\\n\\n")`);
+		let t = await read();
+		// Search results and the like are drawn after the page says it's loaded.
+		for (let i = 0; selector && !t && i < 20; i++) {
+			await sleep(250);
+			t = await read();
+		}
 		console.log(t);
 		c.close();
 	},
@@ -258,6 +265,7 @@ const run = {
 	async handoff(...words) {
 		const message = words.join(" ") || "The browser needs you.";
 		await http("/json/activate/" + (await pick()).id);
+		if (process.env.BROWSER_PUSH === "off") return console.log(`${message}\nTell Isaac to take over at ${SITE}`);
 		const p = Bun.spawnSync(["ntfy-alert", "Browser needs you", message, "high", "computer", SITE]);
 		if (p.exitCode !== 0) die(`ntfy-alert failed: ${p.stderr.toString().trim()}`);
 		console.log(`pushed. Isaac takes over at ${SITE}`);
