@@ -35,6 +35,23 @@ video with the same name, like `Some Movie (2026).en.srt`.
 Nothing needs converting first. Jellyfin sends a file as it is when the TV can
 play it and converts it on the graphics card when it can't.
 
+## Making big files smaller
+
+`shrink.sh` makes x265 copies of the big H.264 videos on the graphics card, at
+around 15 times real time, so a movie takes about 6 minutes and comes out around a
+third of the size. Everything but the picture is copied as it is. The picture loses
+some film grain, so it leaves alone anything that's already x265 or HDR.
+
+```
+~/taproot/jellyfin/shrink.sh                      list what's worth shrinking
+~/taproot/jellyfin/shrink.sh "/mnt/d/Media/..."   make a smaller copy of these
+~/taproot/jellyfin/shrink.sh --cq 25 "..."        same, bigger and better looking
+```
+
+Copies go in `D:\Media\Incoming\shrink` and the originals stay where they are, so
+watch some of a copy before swapping it in. It needs about 1GB of graphics memory,
+so run `stop-pi` first if the local model is loaded.
+
 ## On a TV
 
 Install the Jellyfin app, enter `http://<the desktop's address>:8096`, and log in.
