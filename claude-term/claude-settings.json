@@ -71,11 +71,6 @@
             "type": "command",
             "command": "$HOME/taproot/claude-term/setup.sh --check || true",
             "timeout": 60
-          },
-          {
-            "type": "command",
-            "command": "[ ! -x \"$HOME/.local/bin/wsl-backup\" ] || { timeout 1800 \"$HOME/.local/bin/wsl-backup\" daily; timeout 1800 \"$HOME/.local/bin/pi-term\" backup-daily; }",
-            "async": true
           }
         ]
       }

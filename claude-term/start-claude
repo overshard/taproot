@@ -6,6 +6,12 @@
 # leaves it running, and stop-claude stops it.
 
 if ! systemctl is-active -q claude-session; then
+    # Claude's own check only sees its home, so this one looks at the system.
+    if ! ~/taproot/claude-term/setup.sh --check; then
+        printf 'Something above has drifted. Press Enter to start anyway, or Ctrl+C: '
+        read -r _
+    fi
+
     # Nothing starts if claude could get online without Mullvad.
     sudo -n systemctl restart claude-firewall
     if ! sudo -n nft list chain inet claude_term only_mullvad 2>/dev/null | grep -q 'skuid 1600'; then
@@ -15,10 +21,10 @@ if ! systemctl is-active -q claude-session; then
     systemctl is-active -q claude-vpn || sudo -n systemctl restart claude-vpn ||
         echo "Mullvad isn't up, so Claude won't be able to connect. See journalctl -u claude-vpn" >&2
     sudo -n systemctl start claude-session || { systemctl status --no-pager claude-session; exit 1; }
-
-    # Once a day, out of the way.
-    setsid -f sh -c '~/.local/bin/wsl-backup daily; ~/.local/bin/pi-term backup-daily' </dev/null >/dev/null 2>&1
 fi
+
+# Once a day, out of the way.
+setsid -f sh -c '~/.local/bin/wsl-backup daily; ~/.local/bin/pi-term backup-daily' </dev/null >/dev/null 2>&1
 
 cd /
 exec sudo -n -u claude env HOME=/home/claude tmux -S /run/claude-session/tmux attach -t claude

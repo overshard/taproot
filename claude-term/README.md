@@ -36,13 +36,14 @@ Claude's settings, journald and zram swap. Everything else on the system isn't
 its business.
 
 Claude runs `setup.sh --check` when a session starts here, so drift shows up
-in the session.
+in the session. On the desktop `start-claude` runs it too, since Claude can only check
+its own home there.
 
 ## Two users on the desktop
 
 On the desktop Claude runs as its own user, `claude`, like `pi` does in
 [pi-term](../pi-term/README.md). `isaac` has `sudo`, runs `setup.sh` and looks after
-the keys. `claude` has:
+the keys, and has no Claude or vault of its own. `claude` has:
 
 - No `sudo`, and it can't open `/home/isaac`.
 - Its own Claude login, chats, `~/taproot` and `~/memory`, and a copy of this device's

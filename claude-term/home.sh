@@ -4,7 +4,8 @@
 #
 # The part of a claude-term that lives in home: Claude Code, bun and uv, the
 # scripts, dotfiles and Claude's settings. setup.sh runs it, once for whoever runs
-# setup.sh and on the desktop again as the claude user, from its own taproot.
+# setup.sh and on the desktop again as the claude user, from its own taproot. There
+# only claude gets the parts for Claude.
 #
 #   claude-term/home.sh           fix whatever has drifted
 #   claude-term/home.sh --check   only report drift, exits 1 if there is any
@@ -19,27 +20,37 @@ check_only=
 cd "$(dirname "$0")/.." || exit 1
 repo=$PWD
 
+# Only the desktop has the NVIDIA card pi-term needs, and WSL puts its tools here.
+desktop=
+[ -x /usr/lib/wsl/lib/nvidia-smi ] && desktop=1
+
+# Empty for whoever doesn't run Claude, which is isaac on the desktop.
+runs_claude=1
+[ -n "$desktop" ] && [ "$(id -un)" != claude ] && runs_claude=
+
 
 # ============================================================================
 # PROGRAMS
 # ============================================================================
 
-# Anthropic's own installer, which puts it in ~/.local/bin.
-step "Claude Code is installed"
-check 'command -v claude || [ -x ~/.local/bin/claude ]'
-fix 'curl -fsSL https://claude.ai/install.sh | bash'
+if [ -n "$runs_claude" ]; then
+    # Anthropic's own installer, which puts it in ~/.local/bin.
+    step "Claude Code is installed"
+    check 'command -v claude || [ -x ~/.local/bin/claude ]'
+    fix 'curl -fsSL https://claude.ai/install.sh | bash'
 
-# For scripts, bun runs JavaScript and uv runs Python. Their own installers put
-# them in ~/.local/bin too, and the settings in front of bash and sh stop them
-# from adding lines to ~/.bashrc. bun's needs unzip and leaves out bunx.
-step "bun is installed"
-check '[ -x ~/.local/bin/bun ] && [ -x ~/.local/bin/bunx ]'
-fix 'curl -fsSL https://bun.sh/install | SHELL=/bin/sh BUN_INSTALL="$HOME/.local" bash &&
-     ln -sf bun ~/.local/bin/bunx'
+    # For scripts, bun runs JavaScript and uv runs Python. Their own installers put
+    # them in ~/.local/bin too, and the settings in front of bash and sh stop them
+    # from adding lines to ~/.bashrc. bun's needs unzip and leaves out bunx.
+    step "bun is installed"
+    check '[ -x ~/.local/bin/bun ] && [ -x ~/.local/bin/bunx ]'
+    fix 'curl -fsSL https://bun.sh/install | SHELL=/bin/sh BUN_INSTALL="$HOME/.local" bash &&
+         ln -sf bun ~/.local/bin/bunx'
 
-step "uv is installed"
-check '[ -x ~/.local/bin/uv ]'
-fix 'curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh'
+    step "uv is installed"
+    check '[ -x ~/.local/bin/uv ]'
+    fix 'curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh'
+fi
 
 
 # ============================================================================
@@ -49,14 +60,13 @@ fix 'curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$HOME/.local/b
 # ============================================================================
 
 # -ef is true when both names lead to the same file.
-for script in claude-vps unlock-vps vault-pull vault-push; do
+for script in claude-vps unlock-vps ${runs_claude:+vault-pull vault-push}; do
     step "$script is linked into ~/.local/bin"
     check '[ ~/.local/bin/$script -ef claude-term/$script ]'
     fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/claude-term/$script" ~/.local/bin/$script'
 done
 
-# Only the desktop has the NVIDIA card pi-term needs, and WSL puts its tools here.
-if [ -x /usr/lib/wsl/lib/nvidia-smi ]; then
+if [ -n "$desktop" ]; then
     step "pi-term is linked into ~/.local/bin"
     check '[ ~/.local/bin/pi-term -ef pi-term/pi-term ]'
     fix 'ln -sfn "$repo/pi-term/pi-term" ~/.local/bin/pi-term'
@@ -82,10 +92,12 @@ step "~/README.md links to taproot"
 check '[ ~/README.md -ef claude-term/README.md ]'
 fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/claude-term/README.md" ~/README.md'
 
-# This lives in the vault mirror, so an edit on the VPS reaches every device.
-step "~/CLAUDE.md links to the vault"
-check '[ "$(readlink ~/CLAUDE.md)" = memory/client.md ]'
-fix 'ln -sfn --backup=simple --suffix=.before-client memory/client.md ~/CLAUDE.md'
+if [ -n "$runs_claude" ]; then
+    # This lives in the vault mirror, so an edit on the VPS reaches every device.
+    step "~/CLAUDE.md links to the vault"
+    check '[ "$(readlink ~/CLAUDE.md)" = memory/client.md ]'
+    fix 'ln -sfn --backup=simple --suffix=.before-client memory/client.md ~/CLAUDE.md'
+fi
 
 
 # ============================================================================
@@ -123,41 +135,43 @@ fix 'rm -rf "$nvim_tree" &&
 # that are only on this device are kept.
 # ============================================================================
 
-# Prints a JSON file, or an empty object when it's missing or empty.
-json() { if [ -s "$1" ]; then cat "$1"; else echo '{}'; fi; }
+if [ -n "$runs_claude" ]; then
+    # Prints a JSON file, or an empty object when it's missing or empty.
+    json() { if [ -s "$1" ]; then cat "$1"; else echo '{}'; fi; }
 
-# Prints this device's settings with the repo's laid over them. A list in the
-# repo's replaces the device's whole list.
-merged_settings() {
-    { json ~/.claude/settings.json; cat claude-term/claude-settings.json; } |
-        jq -S -s '.[0] * .[1]'
-}
+    # Prints this device's settings with the repo's laid over them. A list in the
+    # repo's replaces the device's whole list.
+    merged_settings() {
+        { json ~/.claude/settings.json; cat claude-term/claude-settings.json; } |
+            jq -S -s '.[0] * .[1]'
+    }
 
-# If laying them over changes nothing, they're already there. The fix writes a
-# temporary file first, so a failure can't leave the settings half written.
-step "Claude has the repo's settings"
-check 'jq -e . ~/.claude/settings.json && [ "$(merged_settings)" = "$(jq -S . ~/.claude/settings.json)" ]'
-fix 'mkdir -p ~/.claude && merged_settings > ~/.claude/settings.json.tmp &&
-     mv ~/.claude/settings.json.tmp ~/.claude/settings.json'
+    # If laying them over changes nothing, they're already there. The fix writes a
+    # temporary file first, so a failure can't leave the settings half written.
+    step "Claude has the repo's settings"
+    check 'jq -e . ~/.claude/settings.json && [ "$(merged_settings)" = "$(jq -S . ~/.claude/settings.json)" ]'
+    fix 'mkdir -p ~/.claude && merged_settings > ~/.claude/settings.json.tmp &&
+         mv ~/.claude/settings.json.tmp ~/.claude/settings.json'
 
-# This one setting only works from ~/.claude.json, which Claude keeps its own
-# state in, so the fix changes that one line and keeps the rest.
-step "claude opens in the agents view"
-check '[ "$(jq .defaultToAgentsView ~/.claude.json)" = true ]'
-fix '(umask 077 && json ~/.claude.json |
-     jq ".defaultToAgentsView = true" > ~/.claude.json.tmp && mv ~/.claude.json.tmp ~/.claude.json)'
-
-# Claude asks to trust home every time, since it never saves a yes there, but it
-# does keep one set by hand. It also asks once for each repo it makes a worktree
-# in, which no permission rule turns off, so this one is trusted too. Other repos
-# still ask on their own.
-for folder in "$HOME" "$repo"; do
-    step "Claude trusts $folder"
-    check 'jq -e --arg folder "$folder" ".projects[\$folder].hasTrustDialogAccepted" ~/.claude.json'
+    # This one setting only works from ~/.claude.json, which Claude keeps its own
+    # state in, so the fix changes that one line and keeps the rest.
+    step "claude opens in the agents view"
+    check '[ "$(jq .defaultToAgentsView ~/.claude.json)" = true ]'
     fix '(umask 077 && json ~/.claude.json |
-         jq --arg folder "$folder" ".projects[\$folder].hasTrustDialogAccepted = true" > ~/.claude.json.tmp &&
-         mv ~/.claude.json.tmp ~/.claude.json)'
-done
+         jq ".defaultToAgentsView = true" > ~/.claude.json.tmp && mv ~/.claude.json.tmp ~/.claude.json)'
+
+    # Claude asks to trust home every time, since it never saves a yes there, but it
+    # does keep one set by hand. It also asks once for each repo it makes a worktree
+    # in, which no permission rule turns off, so this one is trusted too. Other repos
+    # still ask on their own.
+    for folder in "$HOME" "$repo"; do
+        step "Claude trusts $folder"
+        check 'jq -e --arg folder "$folder" ".projects[\$folder].hasTrustDialogAccepted" ~/.claude.json'
+        fix '(umask 077 && json ~/.claude.json |
+             jq --arg folder "$folder" ".projects[\$folder].hasTrustDialogAccepted = true" > ~/.claude.json.tmp &&
+             mv ~/.claude.json.tmp ~/.claude.json)'
+    done
+fi
 
 
 # ============================================================================
@@ -167,10 +181,12 @@ done
 # script is running out of it.
 # ============================================================================
 
-# The read-only copy of the vault. One that was cut off has no commit yet.
-step "the vault mirror is at ~/memory"
-check 'git -C ~/memory rev-parse --verify HEAD'
-by_hand "Run vault-pull once ssh vps works"
+if [ -n "$runs_claude" ]; then
+    # The read-only copy of the vault. One that was cut off has no commit yet.
+    step "the vault mirror is at ~/memory"
+    check 'git -C ~/memory rev-parse --verify HEAD'
+    by_hand "Run vault-pull once ssh vps works"
+fi
 
 # Clients never commit, so an edit here is a mistake or something unfinished.
 step "taproot has no local changes"

@@ -3,7 +3,8 @@
 # down or needs a fresh /login. Each argument is single quoted for the remote
 # shell, so `claude-vps -p "what's (still) open?"` arrives as one argument, and
 # a tty is only asked for when there is one, so scripts and pipes work too.
-vault-pull >&2
+# isaac on the desktop has no vault to pull.
+! command -v vault-pull >/dev/null || vault-pull >&2
 args=
 for a in "$@"; do
     args="$args '$(printf '%s' "$a" | sed "s/'/'\\\\''/g")'"

@@ -10,7 +10,7 @@ As `isaac` in either distro:
 
 | Command | What it does |
 |---|---|
-| `wsl-backup save` | Backs up now. It also runs daily with Claude, and from `stop-pi` |
+| `wsl-backup save` | Backs up now. It also runs daily from `start-claude`, on `stop-claude` and from `stop-pi` |
 | `wsl-backup list` | The snapshots there are |
 | `wsl-backup check` | Reads all of it back and looks for damage |
 | `wsl-backup extract <folder>` | Puts the newest snapshot in an empty folder, to look through |

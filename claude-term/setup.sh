@@ -467,19 +467,6 @@ download() {
         curl -fsSL -o "$got" "$2" && echo "${1%% *}  $got" | sha256sum -c
 }
 
-# Old chats keep working if their folder has the new home's name.
-# The names start with a dash, so they need the ./ in front.
-rename_chats='cd ~/.claude/projects && for d in ./-home-isaac*; do
-    [ -d "$d" ] || continue
-    new="./-home-claude${d#./-home-isaac}"
-    mkdir -p "$new" && find "$d" -mindepth 1 -maxdepth 1 -exec mv -n -t "$new" {} + && rmdir "$d" || exit 1
-done'
-move_in() {
-    sudo -n install -d -o claude -g claude -m 700 /home/claude/.claude &&
-        tar cf - -C ~/.claude projects history.jsonl | as_claude 'tar xf - -C ~/.claude --no-same-owner' &&
-        as_claude "$rename_chats" && as_claude 'touch ~/.claude/.moved-in'
-}
-
 if [ -n "$desktop" ]; then
     step "there's a claude user with ID 1600"
     check '[ "$(id -u claude)" = 1600 ]'
@@ -569,10 +556,6 @@ if [ -n "$desktop" ]; then
     step "Brave's extras are turned off"
     check 'cmp claude-term/browser/policies.json /etc/brave/policies/managed/claude.json'
     fix 'sudo -n install -D -m 644 claude-term/browser/policies.json /etc/brave/policies/managed/claude.json'
-
-    step "claude has the old chats"
-    check 'sudo -n test -f /home/claude/.claude/.moved-in'
-    fix 'move_in'
 
     step "claude has the vault mirror"
     check 'as_claude "git -C ~/memory rev-parse --verify HEAD"'
