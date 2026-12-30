@@ -38,18 +38,22 @@ play it and converts it on the graphics card when it can't.
 ## Making big files smaller
 
 `shrink.sh` makes x265 copies of the big H.264 videos on the graphics card, at
-around 15 times real time, so a movie takes about 6 minutes and comes out around a
-third of the size. Everything but the picture is copied as it is. The picture loses
+around 15 times real time, so a movie takes about 6 minutes and comes out around
+half the size. Everything but the picture is copied as it is. The picture loses
 some film grain, so it leaves alone anything that's already x265 or HDR.
 
 ```
 ~/taproot/jellyfin/shrink.sh                      list what's worth shrinking
 ~/taproot/jellyfin/shrink.sh "/mnt/d/Media/..."   make a smaller copy of these
-~/taproot/jellyfin/shrink.sh --cq 25 "..."        same, bigger and better looking
+~/taproot/jellyfin/shrink.sh --all                same for the whole list, while there's room
+~/taproot/jellyfin/shrink.sh --swap               replace originals with their copies
 ```
 
 Copies go in `D:\Media\Incoming\shrink` and the originals stay where they are, so
-watch some of a copy before swapping it in. It needs about 1GB of graphics memory,
+watch some of a copy before `--swap` deletes its original, which it asks about for
+each one. `--all` leaves 10GB free on D:, so go back and forth between the two. The
+quality is `--cq 25`, and a lower number looks better and makes a bigger file.
+ It needs about 1GB of graphics memory,
 so run `stop-pi` first if the local model is loaded.
 
 ## On a TV
