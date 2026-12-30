@@ -1,0 +1,190 @@
+#!/bin/sh
+#
+# ask-first
+#
+# Runs before Claude uses a tool as the claude user, and makes Claude Code ask me
+# first when it would:
+#
+#   change something on C:, D: or any other Windows drive
+#   run a Windows program
+#   read the logins of a program on Windows
+#   reach the web through the VPS, since that goes around Mullvad
+#
+# Reading the drives, copying from them and normal work on the VPS don't ask. It
+# catches what Claude would normally type and isn't a wall. setup.sh installs it as
+# root, so claude can't change it.
+#
+# Printing nothing leaves the decision to Claude Code's own rules.
+
+[ "$(id -un)" = claude ] || [ -n "${ASK_FIRST_TEST:-}" ] || exit 0
+
+input=$(cat)
+field() { printf '%s' "$input" | jq -r "$1 // empty"; }
+
+ask() {
+    jq -nc --arg why "ask-first: this $1, and Isaac wants to be asked first." \
+        '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: $why}}'
+    exit 0
+}
+
+# True when $1 matches the pattern in $2.
+has() { printf '%s\n' "$1" | grep -Eq -- "$2"; }
+
+drive='/mnt/[a-z](/|["'\'' ]|$)'
+logins='/mnt/c/Users/[^/]+/(\.ssh|\.aws|\.gnupg|AppData/.*(User Data|Login Data|Cookies|Firefox|Thunderbird|Outlook|Credentials|Protect|Vault|Bitwarden))'
+
+cwd=$(field .cwd)
+tool=$(field .tool_name)
+
+# ----------------------------------------------------------------------------
+# FILES
+# ----------------------------------------------------------------------------
+
+if [ "$tool" != Bash ]; then
+    file=$(field '.tool_input.file_path // .tool_input.notebook_path // .tool_input.path')
+    [ -n "$file" ] || file=$cwd
+    case $file in /*) ;; *) file=$cwd/$file ;; esac
+    # Follows links, so one in home that leads to a drive counts as the drive.
+    file=$(realpath -m -- "$file")
+    ! has "$file" "$logins" || ask "reads a Windows program's logins"
+    case $tool in
+    Edit | Write | NotebookEdit) ! has "$file" "$drive" || ask "changes $file on a Windows drive" ;;
+    esac
+    exit 0
+fi
+
+# ----------------------------------------------------------------------------
+# COMMANDS
+# ----------------------------------------------------------------------------
+
+command=$(field .tool_input.command)
+[ -n "$command" ] || exit 0
+
+! has "$command" "$logins" || ask "reads a Windows program's logins"
+
+# One command per line. A separator inside quotes is only text, apart from a $( in
+# double quotes, which starts a command. A heredoc's body is left out.
+parts=$(printf '%s\n' "$command" | awk '
+    heredoc != "" { line = $0; sub(/^\t+/, "", line); if (line == heredoc) heredoc = ""; next }
+    {
+        n = length($0)
+        for (i = 1; i <= n; i++) {
+            c = substr($0, i, 1); two = substr($0, i, 2)
+            if (quote == "\047") { if (c == quote) quote = ""; printf "%s", c; continue }
+            if (c == "\\") { if (i < n) printf "%s", two; i++; continued = (i > n); continue }
+            if (two == "$(" ) { stack[++depth] = quote; quote = ""; printf "\n"; i++; continue }
+            if (quote == "\"") { if (c == quote) quote = ""; printf "%s", c; continue }
+            if (c == "\047" || c == "\"") { quote = c; printf "%s", c; continue }
+            if (c == ")") { printf "\n"; if (depth) quote = stack[depth--]; continue }
+            if (two == "<<" && substr($0, i, 3) != "<<<" && match(substr($0, i), /^<<-?[ ]*["\047]?[A-Za-z_]+/)) {
+                heredoc = substr($0, i, RLENGTH); i += RLENGTH - 1
+                sub(/^<<-?[ ]*["\047]?/, "", heredoc)
+                if (substr($0, i + 1, 1) ~ /["\047]/) i++
+                continue
+            }
+            # >&2, &> and >| are redirects and not separators.
+            if (two == ">&" || two == "&>" || two == ">|") { printf ">"; i++; continue }
+            if (index(";|&(`", c)) { printf "\n"; continue }
+            printf "%s", c
+        }
+        if (continued) { continued = 0; printf " " }
+        else if (quote != "") printf " "
+        else printf "\n"
+    }')
+
+# Takes off what can stand in front of a command, like then, sudo or FOO=bar, so
+# what is left starts with its name.
+parts=$(printf '%s\n' "$parts" | sed -E '
+    s/^[[:space:]{!]+//
+    :a
+    s/^(then|do|else|if|elif|while|until|sudo|env|exec|command|nohup|time|setsid|nice|xargs)[[:space:]]+(-[^[:space:]]+[[:space:]]+)*//; ta
+    s/^timeout[[:space:]]+(-[^[:space:]]+[[:space:]]+)*[0-9.]+[smhd]?[[:space:]]+//; ta
+    s/^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]"'\'']*[[:space:]]+([^[:space:]])/\1/; ta')
+
+# Set when a relative path or a variable could be on a drive.
+nearby=
+if has "$cwd/" "^$drive" || has "$parts" "^(cd|pushd) +[\"']?/mnt" || has "$parts" "^[A-Za-z_][A-Za-z0-9_]*=[\"']?$drive|^for .* in .*$drive"; then nearby=1; fi
+
+# True when the last word of $1 is on a drive, or could be.
+ends_on_drive() {
+    last=$(printf '%s\n' "$1" | sed -E 's/[[:space:]]+[0-9]?>.*//; s/[[:space:]]+$//' |
+        grep -Eo "(\"[^\"]*\"|'[^']*'|[^[:space:]\"']+)\$" | tr -d "\"'")
+    has "$last" "^$drive" && return 0
+    [ -n "$nearby" ] || return 1
+    case $last in '$HOME'* | '~'* | /*) return 1 ;; esac
+}
+
+here=$(printf '%s\n' "$parts" | while IFS= read -r part; do
+    [ -n "$part" ] || continue
+    name=$(printf '%s\n' "$part" | sed -E "s/^\"([^\"]*)\".*/\1/; t; s/^'([^']*)'.*/\1/; t; s/(\\\\ )/_/g; s/[[:space:]].*//")
+    name=${name##*/}
+
+    case $name in
+    # Only lists the distros, or only sets the clipboard.
+    wsl.exe) has "$part" '^[^ ]+ +(-l|--list|--status|--version)' || echo "runs a Windows program"; continue ;;
+    clip.exe) continue ;;
+    *.exe | *.EXE) echo "runs a Windows program"; continue ;;
+    ssh)
+        has "$part" ' -[A-Za-z0-9]*[DLRWwJ]' && echo "makes a tunnel through the VPS"
+        if has "$part" '(^|[^A-Za-z0-9_-])browser +(new|goto)'; then echo "browses the web from the VPS"; fi
+        if has "$part" '(^|[^A-Za-z0-9_/.-])(curl|wget) '; then
+            hosts=$(printf '%s\n' "$part" | grep -Eo 'https?://[^/ "'\'':?]+' | sed 's|.*//||')
+            # His own sites, and names with no dot, which are containers.
+            others=$(printf '%s\n' "$hosts" | grep -Ev '^(127\.[0-9.]+|10\.77\.0\.1|172\.[0-9.]+|([a-z0-9-]+\.)*bythewood\.me|[A-Za-z0-9_-]+)$')
+            if [ -n "$others" ] || { [ -z "$hosts" ] && ! has "$part" 'localhost|127\.0\.0\.1|bythewood\.me'; }; then
+                echo "reaches the web from the VPS"
+            fi
+        fi ;;
+    esac
+
+    # Writing to a file on a drive, whatever the command is.
+    if has "$part" ">+ *[\"']?$drive"; then echo "writes to a Windows drive"; continue; fi
+    if [ -n "$nearby" ] && has "$part" "> *[\"']?[^/~&0-9 >\"']" && ! has "$part" "> *[\"']?\\\$HOME"; then echo "writes to a Windows drive"; continue; fi
+
+    has "$part" "$drive" || [ -n "$nearby" ] || continue
+    changes=
+    case $name in
+    # Only read, or do nothing to files.
+    ls | cat | head | tail | less | wc | file | stat | du | df | grep | egrep | rg | tree | diff | cmp | cut | uniq | tr | \
+        awk | jq | strings | xxd | od | hexdump | sha256sum | md5sum | echo | printf | test | '[' | '[[' | cd | pushd | popd | pwd | \
+        readlink | realpath | basename | dirname | ffprobe | mediainfo | wslpath | read | sleep | true | false | date | for | done | fi | \
+        exit | set | export | ssh | wsl-backup | pi-term | browser | column | id | which | type | mount | findmnt | '}' | '#'*) ;;
+    # Only change a drive when they're told to.
+    sort) has "$part" ' (-o|--output)' && changes=1 ;;
+    sed) has "$part" ' (-[a-zA-Z]*i|--in-place)' && changes=1 ;;
+    find | fd) has "$part" ' -(delete|exec|execdir|ok|okdir|fprint|fls|x|X)' && changes=1 ;;
+    cp | scp | rsync | install | ffmpeg | ln)
+        { ends_on_drive "$part" || has "$part" "( -t *|--target-directory=)[\"']?$drive|--remove-source-files"; } && changes=1 ;;
+    curl | wget) { has "$part" "$drive" || has "$part" ' -[a-zA-Z]*[oOP]|^wget'; } && changes=1 ;;
+    unzip)
+        if has "$part" ' -d'; then has "$part" " -d *[\"']?$drive" && changes=1
+        elif [ -n "$nearby" ] && ! has "$part" ' -[a-z]*[lptZ]'; then changes=1; fi ;;
+    tar)
+        if has "$part" ' -C'; then has "$part" " -C *[\"']?$drive" && changes=1
+        elif [ -n "$nearby" ] && ! has "$part" '^[^ ]+ +-?[a-z]*t|--list'; then changes=1; fi
+        has "$part" "^[^ ]+ +-?[a-z]*[cru][a-z]* +[\"']?$drive|--create" && changes=1 ;;
+    git)
+        { has "$part" " -C *[\"']?$drive" || [ -n "$nearby" ]; } &&
+            ! has "$part" '(^git| -C +[^ ]+| --no-pager) +(status|log|diff|show|ls-files|rev-parse|blame|grep|remote|branch$)' && changes=1 ;;
+    # A name on its own, like dir=/mnt/c/x.
+    [A-Za-z_]*=*) ;;
+    # Anything else that names a drive might change it. With only a drive nearby,
+    # it has to be something that changes files or runs a script.
+    *)
+        if has "$part" "$drive"; then changes=1
+        else
+            case $name in
+            rm | rmdir | mv | mkdir | touch | truncate | chmod | chown | unlink | shred | dd | tee | patch | zip | 7z | gzip | gunzip | \
+                sh | bash | dash | python* | perl | ruby | node | bun | bunx | npm | uv | uvx | make | ./*) changes=1 ;;
+            esac
+        fi ;;
+    esac
+    [ -z "$changes" ] || echo "may change files on a Windows drive"
+done | head -n 1)
+[ -z "$here" ] || ask "$here"
+
+# A script in a heredoc or passed on stdin was left out above.
+if has "$command" "$drive" && has "$command" '<<' && has "$parts" '^([^ ]*/)?(sh|bash|dash|python[0-9.]*|perl|ruby|node|bun|uv)( |$)'; then
+    ask "runs a script that names a Windows drive"
+fi
+exit 0

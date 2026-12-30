@@ -1,0 +1,23 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit|Read|Grep|Glob",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/lib/claude-term/ask-first",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "autoMode": {
+    "soft_deny": [
+      "$defaults",
+      "As the claude user, reaching the web in a way that goes around Mullvad, like downloading or browsing with a Windows program, or fetching pages through the VPS. Normal work on the VPS is fine, deploys and its own package installs included.",
+      "As the claude user, changing, moving or deleting anything on a Windows drive under /mnt that Isaac didn't ask for, whichever program or script does it."
+    ]
+  }
+}

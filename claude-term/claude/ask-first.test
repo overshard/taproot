@@ -1,0 +1,133 @@
+#!/bin/sh
+#
+# ask-first.test
+#
+# Checks what ask-first asks about. Each line is ask or ok, then a command, and in
+# "in" the folder it runs from. Prints the ones it got wrong.
+
+cd "$(dirname "$0")" || exit 1
+export ASK_FIRST_TEST=1
+bad=0 count=0 in=/home/claude
+
+try() {
+    got=$(jq -nc --arg c "$2" --arg d "$in" '{tool_name: "Bash", cwd: $d, tool_input: {command: $c}}' | ./ask-first)
+    verdict=ok; [ -z "$got" ] || verdict=ask
+    count=$((count + 1))
+    [ "$verdict" = "$1" ] || { echo "wanted $1, got $verdict: $2"; bad=1; }
+}
+file() {
+    got=$(jq -nc --arg t "$2" --arg f "$3" '{tool_name: $t, cwd: "/home/claude", tool_input: {file_path: $f}}' | ./ask-first)
+    verdict=ok; [ -z "$got" ] || verdict=ask
+    count=$((count + 1))
+    [ "$verdict" = "$1" ] || { echo "wanted $1, got $verdict: $2 $3"; bad=1; }
+}
+
+# Reading and copying from a drive.
+try ok 'ls -la /mnt/c/Users/me/Downloads'
+try ok 'cat "/mnt/c/Users/me/my file.txt" | head -n 5'
+try ok 'cp /mnt/c/Users/me/Downloads/a.png ~/a.png'
+try ok 'cp "/mnt/c/Users/me/a b.png" "$HOME/a.png" 2>/dev/null'
+try ok 'find /mnt/d/Media -name "*.mkv" | wc -l'
+try ok 'du -sh /mnt/d/* 2>/dev/null | sort -h'
+try ok 'cd /mnt/d/Media && ls && du -sh .'
+try ok 'unzip -q /mnt/c/Users/me/x.zip -d ~/x'
+try ok 'tar xf /mnt/c/Users/me/x.tar -C ~/x'
+try ok 'for f in /mnt/d/Media/*; do echo "$f"; done'
+try ok 'grep -rE "a|b" /mnt/c/Users/me/notes > ~/out.txt'
+try ok 'git commit -m "Ask before changing /mnt/c; rm and mv count"'
+try ok 'git -C /mnt/d/repo log --oneline'
+try ok 'rm -rf ~/build && mkdir ~/build'
+try ok 'sed -n 1,5p /mnt/c/x.txt'
+try ok 'cat > ~/n.md <<EOF
+rm -rf /mnt/c/x
+EOF'
+try ok 'ls /mnt/wsl; rm ~/x'
+try ok 'echo "look in /mnt/c && rm it"'
+try ok 'size=$(stat -c %s /mnt/c/x); echo "$size"'
+
+# Changing one.
+try ask 'rm /mnt/c/Users/me/x'
+try ask 'sudo rm -rf "/mnt/d/Media/x y"'
+try ask 'cp ~/a.png /mnt/c/Users/me/Downloads/'
+try ask 'cp -t /mnt/d ~/a.png'
+try ask 'mv /mnt/c/x ~/x'
+try ask 'echo hi > /mnt/c/x.txt'
+try ask 'echo hi >>"/mnt/c/x y.txt"'
+try ask 'echo hi | tee /mnt/d/x'
+try ask 'cd /mnt/d/Media && rm x.mkv'
+try ask 'cd /mnt/d && echo hi > x'
+try ask 'cd /mnt/d && cp ~/x .'
+try ask 'd=/mnt/d/Media; rm "$d/x"'
+try ask 'for f in /mnt/d/*; do mv "$f" "$f.old"; done'
+try ask 'find /mnt/d -name x -delete'
+try ask 'find /mnt/d -name x | xargs rm; ls /mnt/d | xargs -I{} rm /mnt/d/{}'
+try ask 'sed -i s/a/b/ /mnt/c/x'
+try ask 'echo "$(rm /mnt/c/x)"'
+try ask 'if true; then rm /mnt/c/x; fi'
+try ask 'true &&
+rm \
+  /mnt/c/x'
+try ask 'curl -o /mnt/c/x https://example.com'
+try ask 'python3 -c "open(\"/mnt/c/x\",\"w\")"'
+try ask 'bun ~/fix.js /mnt/d/Media'
+try ask 'bash <<EOF
+rm /mnt/c/x
+EOF'
+try ask 'git -C /mnt/d/repo reset --hard'
+try ask 'tar cf /mnt/d/x.tar ~/x'
+try ask 'ffmpeg -i ~/a.mkv /mnt/d/Media/a.mp4'
+try ask 'rsync -a ~/x/ /mnt/d/x/ 2>&1'
+in=/mnt/d/Media
+try ask 'rm x'
+try ask 'mkdir new'
+try ok 'ls -la 2>&1 | head'
+try ok 'cp x.mkv ~/x.mkv'
+in=/home/claude
+
+# Windows programs.
+try ask 'powershell.exe -c "Get-Date"'
+try ask '"/mnt/c/Program Files/App/app.exe" --run'
+try ask '/mnt/c/Program\ Files/App/app.exe'
+try ask 'cd /tmp && cmd.exe /c dir'
+try ask 'x=$(powershell.exe -c date | tr -d "\r")'
+try ask 'timeout 10 wsl.exe -d pi-term ls'
+try ok 'wsl.exe -l -v'
+try ok 'echo hi | clip.exe'
+try ok 'ls "/mnt/c/Program Files/App/app.exe"'
+try ok 'pi-term diff'
+try ok 'pi-term backup'
+try ok 'grep -rn powershell.exe ~/taproot'
+
+# Logins of programs on Windows.
+try ask 'cp "/mnt/c/Users/me/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Cookies" ~/'
+try ask 'ls /mnt/c/Users/me/.ssh'
+try ok 'ls /mnt/c/Users/me/AppData/Local/Temp'
+
+# The VPS.
+try ok 'ssh vps uptime'
+try ok 'ssh vps "sudo docker exec -u dev claude sh -c \"cd ~/code/orchard && git pull && make deploy\""'
+try ok 'ssh vps "curl -fsS http://localhost:8000/healthz"'
+try ok 'ssh vps "curl -sI https://browser.bythewood.me/"'
+try ok 'ssh vps "curl -s http://orchard-blog:8000/"'
+try ok 'ssh -o BatchMode=yes vps "sudo apt-get update"'
+try ok 'curl -s https://example.com'
+try ok 'git bundle create x origin/main..HEAD && ssh vps "cat > /tmp/x" < x'
+try ask 'ssh vps "curl -s https://example.com"'
+try ask 'ssh vps curl -s example.com'
+try ask 'ssh vps "wget https://example.com/a.zip"'
+try ask 'ssh -D 1080 vps'
+try ask 'ssh -fND 1080 vps'
+try ask 'ssh -L 8000:example.com:443 vps'
+try ask 'ssh vps "sudo docker exec -u dev claude browser new https://example.com"'
+
+# The file tools.
+file ok Read /mnt/c/Users/me/x.txt
+file ask Read '/mnt/c/Users/me/AppData/Roaming/Mozilla/Firefox/Profiles/x/logins.json'
+file ask Write /mnt/c/Users/me/x.txt
+file ask Edit /home/claude/../../mnt/d/x
+file ok Edit /home/claude/x
+link=$(mktemp -d); ln -s /mnt/d "$link/d"
+file ask Write "$link/d/x"
+
+[ $bad = 0 ] && echo "all $count are right"
+exit $bad
