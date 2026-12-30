@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep the claude user on Mullvad and the VPS
+Before=claude-session.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/claude-term/firewall.nft
+ExecReload=/usr/sbin/nft -f /etc/claude-term/firewall.nft
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,51 @@
+# Sends everything the claude user does through Mullvad, apart from ssh to the VPS,
+# and drops the rest. WSL distros share one network, so this loads for all of them.
+# Every rule names user ID 1600 or a connection it made, so isaac, root and pi are
+# left alone.
+#
+# A tunnel's own packets can count as the user's whose traffic is in them, so both
+# tunnels mark theirs with 1600 and those are let out first. Setting a mark takes
+# root, so claude can't.
+table inet claude_term
+delete table inet claude_term
+table inet claude_term {
+    # DNS goes to Mullvad's, whatever address was asked for. WSL's own would answer
+    # through Windows, outside the tunnel. The mark is what routes them, since a
+    # packet sent somewhere new forgets its user on the way.
+    chain dns_mark {
+        type filter hook output priority -150; policy accept;
+        meta mark 1600 accept
+        meta skuid 1600 meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 meta mark set 1601
+    }
+    chain dns {
+        type nat hook output priority -100; policy accept;
+        meta mark 1600 accept
+        meta skuid 1600 meta nfproto ipv4 meta l4proto { tcp, udp } th dport 53 dnat ip to 10.64.0.1
+    }
+    chain output {
+        type filter hook output priority 0; policy accept;
+        meta mark 1600 accept
+        # Marks the connection, since the kernel's own last packets for one belong
+        # to no user.
+        meta skuid 1600 ct mark set 1600
+        # Mullvad's DNS and the VPS are both inside the blocked addresses.
+        meta skuid 1600 ip daddr 10.64.0.1 meta l4proto { tcp, udp } th dport 53 accept
+        meta skuid 1600 oifname "wg-vps" ip daddr 10.77.0.1 tcp dport 22 accept
+        meta skuid 1600 oifname "wg-vps" counter reject
+        meta skuid 1600 oifname != "lo" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } counter reject
+        meta skuid 1600 oifname != "lo" ip6 daddr { fc00::/7, fe80::/10 } counter reject
+    }
+    chain nat {
+        type nat hook postrouting priority 100; policy accept;
+        meta mark 1600 accept
+        ct mark 1600 oifname "wg-claude" masquerade
+    }
+    # The kill switch. It's the last thing a packet meets, and it holds with the
+    # tunnel down or never set up.
+    chain only_mullvad {
+        type filter hook postrouting priority 300; policy accept;
+        meta mark 1600 accept
+        meta skuid 1600 oifname != { "lo", "wg-claude", "wg-vps" } counter drop
+        ct mark 1600 oifname != { "lo", "wg-claude", "wg-vps" } counter drop
+    }
+}
