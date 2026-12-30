@@ -2,7 +2,7 @@
 #
 # stop-pi
 #
-# Stops Strata and pi, and gives the graphics card and RAM back.
+# Stops Strata and pi, gives the graphics card and RAM back, and backs up.
 
 sudo -n systemctl stop pi-settle 2>/dev/null
-sudo -n systemctl stop pi-session && echo "Stopped."
+sudo -n systemctl stop pi-session && echo "Stopped." && exec ~/.local/bin/wsl-backup save

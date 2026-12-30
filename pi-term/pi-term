@@ -5,9 +5,9 @@
 # Looks after the pi-term distro from claude-term on the desktop.
 #
 #   pi-term                    open it, the same as wsl -d pi-term
-#   pi-term backup             save the memories, research and big files to Documents\pi-term
-#   pi-term restore [date]     put the big files back, and the memories if it has
-#                              none. With a date, replace its memories with that copy
+#   pi-term backup             save it to Windows, see backup/wsl-backup
+#   pi-term backups            list the snapshots there are
+#   pi-term restore <id> <path>  put one file or folder back from a snapshot
 #   pi-term build              make it from nothing, with the backup if there is one
 #   pi-term rebuild            back up, delete it and build it again
 #   pi-term diff               show what pi changed in its extensions and AGENTS.md
@@ -30,10 +30,8 @@ die() { say "$*" >&2; exit 1; }
 
 [ -x $wsl ] || die "this only works in claude-term on the desktop"
 
-# The backup is in the Windows user's Documents.
-home=$(cd /mnt/c && /mnt/c/Windows/System32/cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')
-[ -n "$home" ] && documents=$(wslpath "$home")/Documents && [ -d "$documents" ] || die "couldn't find the Windows Documents folder"
-backup=$documents/pi-term
+# The restic repository, which wsl-backup in the distro reads and writes.
+backup=$(wslpath "$(head -n 1 "$here/../backup/where")")/pi-term
 
 # Runs a command in the distro as a user, with no shell of its own in between.
 as() { user=$1; shift; $wsl -d $distro -u "$user" --cd / -e "$@"; }
@@ -42,148 +40,36 @@ as() { user=$1; shift; $wsl -d $distro -u "$user" --cd / -e "$@"; }
 listed() { $wsl -l -q | tr -d '\0\r' | grep -qx $distro; }
 must_exist() { listed || die "there's no distro named $distro, run pi-term build"; }
 
-# The pinned files, without the comments.
-pins() { grep -v '^#' "$here/pins"; }
-good() { echo "$1  $2" | sha256sum -c --status; }
-
-# Hashing 32GB takes minutes, so a file that was checked is remembered by its
-# size and time.
-known_good() {
-    [ -f "$2" ] || return 1
-    mark="$1 $(stat -c '%s %Y' "$2")"
-    [ "$(cat "$2.ok" 2>/dev/null)" = "$mark" ] && return 0
-    good "$1" "$2" && echo "$mark" > "$2.ok"
-}
-
-# wsl.exe reads a file it is handed in tiny pieces, each a trip to Windows and
-# back, which is 12 times slower than this.
-big_reads() { dd if="$1" bs=4M status=none; }
-
 
 # ============================================================================
 # BACKUP
+#
+# restic runs in the distro, so this only starts it there.
 # ============================================================================
 
-# The newest copy of the memories.
-latest() { ls -1d "$backup"/memories/20* 2>/dev/null | grep -v '\.part$' | tail -1; }
+wsl_backup() { as isaac /home/isaac/taproot/backup/wsl-backup "$@" </dev/null; }
 
-latest_research() { ls -1d "$backup"/research/20* 2>/dev/null | grep -v '\.part$' | tail -1; }
+password_file=/home/isaac/.config/wsl-backup/password
 
-# The search index is left out, since pi-mnemos makes it again from the rest.
-backup_memories() {
-    mkdir -p "$tmp/new"
-    as pi sh -c 'cd ~/.pi/agent/mnemos 2>/dev/null && find . -type f ! -name "index.sqlite*" -print0 | tar cf - --null -T -' </dev/null > "$tmp/memories.tar"
-    if [ -s "$tmp/memories.tar" ]; then
-        tar xf "$tmp/memories.tar" -C "$tmp/new" --no-same-owner --no-same-permissions || die "the memories didn't come out whole"
-    fi
-    # An empty store must never count as the newest copy.
-    if ! grep -qs '^- ' "$tmp/new/MEMORY.md" && [ -z "$(ls -A "$tmp/new/daily" 2>/dev/null)" ]; then
-        say "it has no memories yet, so there's nothing to save"
-        return
-    fi
-    last=$(latest)
-    if [ -n "$last" ] && diff -rq "$tmp/new" "$last" >/dev/null; then
-        say "the memories haven't changed since $(basename "$last")"
-        return
-    fi
-    day=$(date +%F-%H%M%S)
-    mkdir -p "$backup/memories" && cp -r "$tmp/new" "$backup/memories/$day.part" && diff -r "$tmp/new" "$backup/memories/$day.part" &&
-        mv "$backup/memories/$day.part" "$backup/memories/$day" || die "couldn't save the memories"
-    say "saved the memories as $day"
-}
+# Tries the password on the repository, from this side.
+opens() { printf '%s\n' "$1" | restic -r "$backup" --no-cache cat config >/dev/null 2>&1; }
 
-# pi's research, a dated copy whenever it changed. Anything else loose in its
-# home is scratch work.
-backup_research() {
-    mkdir -p "$tmp/research"
-    as pi sh -c 'cd ~/research 2>/dev/null && find . -type f -print0 | tar cf - --null -T -' </dev/null > "$tmp/research.tar"
-    [ -s "$tmp/research.tar" ] || return 0
-    tar xf "$tmp/research.tar" -C "$tmp/research" --no-same-owner --no-same-permissions || die "the research didn't come out whole"
-    [ -n "$(ls -A "$tmp/research")" ] || return 0
-    last=$(latest_research)
-    [ -n "$last" ] && diff -rq "$tmp/research" "$last" >/dev/null && return
-    day=$(date +%F-%H%M%S)
-    mkdir -p "$backup/research" && cp -r "$tmp/research" "$backup/research/$day.part" && diff -r "$tmp/research" "$backup/research/$day.part" &&
-        mv "$backup/research/$day.part" "$backup/research/$day" || die "couldn't save the research"
-    say "saved the research as $day"
-}
-
-# DFlash2 is the only one Strata makes itself. The rest is in /opt/pi-term.
-backup_files() {
-    pins > "$tmp/pins"
-    while read -r sha file _ <&3; do
-        known_good "$sha" "$backup/$file" && continue
-        case $file in
-        dflash2/*) from=/home/pi/strata-data/$file user=pi ;;
-        *) from=/opt/pi-term/$file user=isaac ;;
-        esac
-        as "$user" test -f "$from" </dev/null || { say "$file isn't in the backup or in $distro"; continue; }
-        say "saving $file"
-        mkdir -p "$(dirname "$backup/$file")"
-        as "$user" cat "$from" </dev/null | dd of="$backup/$file.part" obs=4M status=none
-        if good "$sha" "$backup/$file.part"; then
-            mv "$backup/$file.part" "$backup/$file" && known_good "$sha" "$backup/$file"
-        else
-            rm -f "${backup:?}/${file:?}.part"
-            say "$file didn't match its checksum, so it wasn't saved"
-        fi
-    done 3< "$tmp/pins"
-}
-
-do_backup() {
-    must_exist
-    mkdir -p "$backup"
-    backup_memories
-    backup_research
-    backup_files
-}
-
-
-# ============================================================================
-# RESTORE
-# ============================================================================
-
-# setup.sh checks these again and downloads any that are missing.
-restore_files() {
-    pins > "$tmp/pins"
-    while read -r sha file _ <&3; do
-        as isaac test -f "/opt/pi-term/$file" </dev/null && continue
-        if ! known_good "$sha" "$backup/$file"; then
-            say "no good copy of $file in the backup, so setup.sh will get it"
-            continue
-        fi
-        say "restoring $file"
-        big_reads "$backup/$file" | as isaac sh -c "mkdir -p '/opt/pi-term/$(dirname "$file")' && cat > '/opt/pi-term/$file.new' && mv '/opt/pi-term/$file.new' '/opt/pi-term/$file'" ||
-            die "couldn't restore $file"
-    done 3< "$tmp/pins"
-}
-
-# Leaves memories that are already there alone, unless a date was asked for. The
-# ones it replaces are saved first.
-restore_memories() {
-    from=$(latest)
-    if [ -n "${1:-}" ]; then
-        from=$backup/memories/$1
-        [ -d "$from" ] || die "there's no copy named $1, there's: $(ls "$backup/memories" 2>/dev/null | tr '\n' ' ')"
-        backup_memories
-    elif as pi sh -c 'grep -qs "^- " ~/.pi/agent/mnemos/MEMORY.md' </dev/null; then
-        say "it has memories already, so those were left alone"
-        return
-    fi
-    [ -n "$from" ] || { say "there are no saved memories, so it starts with none"; return; }
-    tar cf - -C "$from" . | as pi sh -c 'umask 022; cd ~/.pi/agent || exit 1
-        rm -rf ./mnemos.new && mkdir mnemos.new && tar xf - -C mnemos.new --no-same-permissions &&
-        rm -rf ./mnemos && mv mnemos.new mnemos' || die "couldn't restore the memories"
-    say "restored the memories from $(basename "$from")"
-}
-
-# Only what's missing, so research that's there is never replaced.
-restore_research() {
-    from=$(latest_research)
-    [ -n "$from" ] || return 0
-    (cd "$from" && find . -type f -print0 | tar cf - --null -T -) | as pi sh -c 'umask 022; mkdir -p ~/research && cd ~/research && tar xf - --skip-old-files --no-same-permissions' ||
-        die "couldn't restore the research"
-    say "restored any missing research from $(basename "$from")"
+# Sets password, from the distro if it's still there or by asking.
+find_password() {
+    password=
+    ! listed || password=$(as isaac cat $password_file </dev/null 2>/dev/null)
+    [ -n "$password" ] && opens "$password" && return
+    [ -t 0 ] && [ -t 1 ] || die "the backup needs its password, so run this yourself in a terminal"
+    echo "Paste the backup's password from Bitwarden, in \"Secure Note -- WSL Backup pi-term\"."
+    echo "It won't show."
+    tty=$(stty -g)
+    trap 'stty "$tty"; exit 1' INT TERM HUP
+    stty -echo
+    read -r password
+    stty "$tty"
+    trap 'exit 1' INT TERM HUP
+    password=$(printf '%s' "$password" | tr -d '\r')
+    opens "$password" || die "that isn't the password, so nothing was changed"
 }
 
 
@@ -193,6 +79,8 @@ restore_research() {
 
 do_build() {
     ! listed || die "$distro is already there. Use pi-term rebuild to replace it"
+    mkdir -p "$backup" || die "couldn't make $backup"
+    [ ! -f "$backup/config" ] || [ -n "${password:-}" ] || find_password
 
     say "installing Debian"
     $wsl --install Debian --name $distro --no-launch | tr -d '\0'
@@ -216,28 +104,43 @@ do_build() {
         git remote add origin https://github.com/overshard/taproot
         git config branch.main.remote origin; git config branch.main.merge refs/heads/main' < "$tmp/taproot.bundle" || die "couldn't copy taproot"
 
-    restore_files
-    as isaac /home/isaac/taproot/pi-term/setup.sh || die "setup.sh had trouble, run it again inside $distro"
-    restore_memories
-    restore_research
+    # The model and keys go back first, so setup.sh has them. pi's own files need
+    # the pi user it makes, and then it runs again to check what came back.
+    if [ -f "$backup/config" ]; then
+        printf '%s\n' "$password" | as isaac sh -c "umask 077; mkdir -p \"\$(dirname $password_file)\" && cat > $password_file && touch \"\$(dirname $password_file)/saved\"" ||
+            die "couldn't put the backup's password in $distro"
+        say "restoring the model and settings"
+        wsl_backup put-back || die "the restore failed. The backup is still there"
+        setup_there || die "setup.sh had trouble, run it again inside $distro and then wsl-backup put-back"
+        say "restoring pi's files"
+        # The second one is how setup.sh tells pi's edits from an old version.
+        wsl_backup put-back /home/pi && wsl_backup put-back /etc/pi-term/installed ||
+            die "couldn't restore pi's files. The backup is still there"
+        setup_there || say "see what setup.sh said above. Extensions pi changed are fine and can wait"
+    else
+        setup_there || die "setup.sh had trouble, run it again inside $distro"
+    fi
     say "built. Open it with wsl -d $distro and type start-pi"
 }
+
+setup_there() { as isaac /home/isaac/taproot/pi-term/setup.sh </dev/null; }
 
 do_rebuild() {
     [ -t 0 ] && [ -t 1 ] || die "run this yourself in a terminal, since it deletes the distro"
     if listed; then
-        if ! ( do_backup ); then
-            [ -n "$(latest)" ] || die "the backup failed and there's no older one, so nothing was changed"
-            printf 'The backup failed. Type old to go on with the memories from %s: ' "$(basename "$(latest)")"
+        as isaac /home/isaac/taproot/backup/wsl-backup saved </dev/null ||
+            die "save the backup's password in Bitwarden first, with wsl-backup password in $distro"
+        find_password
+        if ! wsl_backup save; then
+            printf 'The backup failed. Type old to go on with the last good one: '
             read -r answer
             [ "$answer" = old ] || die "nothing was changed"
         fi
-        [ -z "$(show_diff)" ] || say "pi has changes that aren't in taproot. Run pi-term diff and pull first, or they're gone"
-        pins > "$tmp/pins"
-        while read -r sha file _ <&3; do
-            known_good "$sha" "$backup/$file" || say "$file isn't in the backup, so it'll be downloaded"
-        done 3< "$tmp/pins"
-        say "this deletes the $distro distro and everything in it, chats too."
+        RESTIC_PASSWORD=$password restic -r "$backup" --no-cache ls latest /opt/pi-term/models 2>/dev/null | grep -q 'gguf$' ||
+            die "the last snapshot has no model in it, so nothing was changed"
+        [ -z "$(show_diff)" ] || say "pi has changes that aren't in taproot. They're in the backup and come back with it"
+        say "this deletes the $distro distro and puts it back from the backup."
+        say "What backup/pi-term.skip leaves out is gone, like downloads and Strata's saved conversations."
         printf 'Type %s to go on: ' $distro
         read -r answer
         [ "$answer" = $distro ] || die "nothing was changed"
@@ -291,13 +194,11 @@ do_pull() {
 
 case "${1:-}" in
 "") must_exist; rmdir "$tmp"; exec $wsl -d $distro --cd '~' ;;
-backup) do_backup ;;
-# For the hook in Claude's settings, so it's once a day and quiet.
-backup-daily)
-    listed || exit 0
-    [ "$(cat ~/.cache/pi-term-backup 2>/dev/null)" = "$(date +%F)" ] && exit 0
-    do_backup >/dev/null && mkdir -p ~/.cache && date +%F > ~/.cache/pi-term-backup ;;
-restore) must_exist; [ -n "${2:-}" ] || { restore_files; restore_research; }; restore_memories "${2:-}" ;;
+backup) must_exist; wsl_backup save ;;
+backups) must_exist; wsl_backup list ;;
+# For the hook in Claude's settings.
+backup-daily) listed || exit 0; wsl_backup daily ;;
+restore) must_exist; [ -n "${3:-}" ] || die "say which snapshot and path, see pi-term backups"; wsl_backup put-back "$2" "$3" ;;
 build) do_build ;;
 rebuild) do_rebuild ;;
 diff) must_exist; show_diff ;;

@@ -21,8 +21,9 @@ In `claude-term` on the desktop:
 | Command | What it does |
 |---|---|
 | `pi-term` | Opens it, the same as `wsl -d pi-term` from Windows |
-| `pi-term backup` | Saves the memories, research, model, DFlash2 and Strata. Also runs daily with Claude |
-| `pi-term restore` | Puts back whatever is missing. With a date, puts back those memories |
+| `pi-term backup` | Backs it up to Windows. Also runs daily with Claude, and from `stop-pi` |
+| `pi-term backups` | Lists the snapshots there are |
+| `pi-term restore <id> <path>` | Puts one file or folder back from a snapshot, with pi stopped |
 | `pi-term build` | Makes the distro from nothing |
 | `pi-term rebuild` | Backs up, deletes it and builds it again |
 | `pi-term diff` | Shows what pi changed in its extensions and `AGENTS.md` |
@@ -79,9 +80,8 @@ To set it up or change servers:
 
 3. Run `sudo systemctl restart pi-vpn`, or `setup.sh` the first time.
 
-The file has a private key, so it isn't in the repo or the backups, and
-`pi-term rebuild` deletes it. Make a new one after that, or keep it in a Bitwarden
-secure note. Don't put it on `D:`, where other accounts can read it.
+The file has a private key, so it isn't in the repo. `pi-term rebuild` puts it back
+from the backup, and it's worth keeping in a Bitwarden secure note too. Don't put it on `D:`, where other accounts can read it.
 
 ## Building it
 
@@ -124,10 +124,10 @@ for side questions, but two big sessions going all night adds up on the SSD.
 
 ## Backups
 
-`pi-term` in the Windows Documents folder holds `models`, `strata`, `dflash2`,
-`tools` and a dated copy of the memories for every day they changed. `research`
-has dated copies of pi's `~/research`. Chats and scratch work in its home aren't
-saved. The distro is on C: too, so losing that drive loses all of it.
+restic saves the model, Strata, and pi's memories, research, chats, extensions and
+Brave profile to `C:\wsl-backups\pi-term`, see [backup](../backup/README.md). What's
+left out is in `backup/pi-term.skip`, like downloads and Strata's saved conversations.
+The distro is on C: too, so losing that drive loses all of it.
 
 `pins` lists every outside file with its checksum and address. `setup.sh` won't
 use one that doesn't match.

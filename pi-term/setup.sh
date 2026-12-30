@@ -16,7 +16,7 @@
 #   fix 'command that makes it true'
 #
 # Files that are already in /opt/pi-term with the right checksum aren't
-# downloaded, which is how a restore from D: works.
+# downloaded, which is how a restore from the backup works.
 
 set -u
 
@@ -211,7 +211,7 @@ fix 'as_pi "python3 -" < pi-term/files/qbittorrent.py'
 #
 # Everything pi does goes through a plain WireGuard tunnel to Mullvad, and
 # firewall.nft drops whatever doesn't. Nobody else uses it. The config has a
-# private key, so isaac saves it by hand and it's never in the repo or a backup.
+# private key, so isaac saves it by hand and it's never in the repo.
 # ============================================================================
 
 vpnconf=$HOME/.config/wireguard/mullvad.conf
@@ -459,6 +459,18 @@ fix 'make_preset'
 # ============================================================================
 # ISAAC'S HOME
 # ============================================================================
+
+step "wsl-backup is linked into ~/.local/bin"
+check '[ ~/.local/bin/wsl-backup -ef backup/wsl-backup ]'
+fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/backup/wsl-backup" ~/.local/bin/wsl-backup'
+
+step "the backup to Windows works"
+check 'backup/wsl-backup ready'
+fix 'backup/wsl-backup setup'
+
+step "the backup's password is saved in Bitwarden"
+check 'backup/wsl-backup saved'
+fix 'backup/wsl-backup password'
 
 for script in start-pi stop-pi; do
     step "$script is linked into ~/.local/bin"
