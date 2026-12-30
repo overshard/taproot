@@ -9,6 +9,8 @@
 pkill -TERM -u claude -x claude
 tries=0
 while pgrep -u claude -x claude >/dev/null && [ $tries -lt 20 ]; do sleep 0.5; tries=$((tries + 1)); done
+# Background sessions aren't in the service, so neither is a browser they started.
+[ ! -x ~/.local/bin/browser ] || ~/.local/bin/browser stop
 sleep 1
 tries=0
 while pgrep -u claude -f vault-inbox >/dev/null && [ $tries -lt 90 ]; do sleep 1; tries=$((tries + 1)); done
