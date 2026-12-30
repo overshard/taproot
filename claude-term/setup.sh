@@ -71,6 +71,9 @@ desktop=
 tunnel=wg0
 [ -n "$desktop" ] && tunnel=wg-vps
 
+# Its WireGuard config, which has its private key in it.
+wgconf=$HOME/.config/wireguard/$tunnel.conf
+
 
 # ============================================================================
 # SYSTEM
@@ -193,8 +196,7 @@ fi
 # one Bitwarden secure note per device, and a fresh install asks for it back.
 # ============================================================================
 
-# This device's WireGuard config, which has its private key in it, and ssh key.
-wgconf=$HOME/.config/wireguard/$tunnel.conf
+# The other key is in $wgconf, from further up.
 sshkey=$HOME/.ssh/id_ed25519
 
 # True when home has a WireGuard config with its private key filled in.
