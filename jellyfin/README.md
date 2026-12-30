@@ -57,6 +57,32 @@ and then it takes the original's place, which can't be undone. The quality is
 It needs about 1GB of graphics memory, so run `stop-pi` first if the local model is
 loaded.
 
+## English only
+
+`english.js` takes out audio and subtitles that aren't English, without converting
+anything. It reads the subtitles, so missing or wrong language tags don't matter, and
+it only swaps a file in when every track it kept is identical to the original's.
+
+```
+~/taproot/jellyfin/english.js                     list what would go
+~/taproot/jellyfin/english.js --apply             take it out
+~/taproot/jellyfin/english.js --apply --trust     also the audio it was unsure about
+```
+
+It can't hear audio, so when only the tags say which track is English it prints
+`unsure` and leaves the file alone. Play one of those before using `--trust`. It
+doesn't touch subtitle files sitting next to a video, so delete those by hand.
+
+## After adding a batch of things
+
+1. `stop-pi` in `pi-term` if the local model is loaded.
+2. `shrink.sh` to see what's too big, then `shrink.sh --replace --all`.
+3. `english.js` to see what would go, then `english.js --apply`.
+
+Run them one after the other and not at the same time, since both replace files. Don't
+do it while someone's watching. Both leave an original alone when a check fails, and
+both are safe to stop and run again.
+
 ## On a TV
 
 Install the Jellyfin app, enter `http://<the desktop's address>:8096`, and log in.
