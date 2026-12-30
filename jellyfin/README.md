@@ -46,15 +46,16 @@ some film grain, so it leaves alone anything that's already x265 or HDR.
 ~/taproot/jellyfin/shrink.sh                      list what's worth shrinking
 ~/taproot/jellyfin/shrink.sh "/mnt/d/Media/..."   make a smaller copy of these
 ~/taproot/jellyfin/shrink.sh --all                same for the whole list, while there's room
-~/taproot/jellyfin/shrink.sh --swap               replace originals with their copies
+~/taproot/jellyfin/shrink.sh --replace --all      same, and delete each original once its copy checks out
 ```
 
-Copies go in `D:\Media\Incoming\shrink` and the originals stay where they are, so
-watch some of a copy before `--swap` deletes its original, which it asks about for
-each one. `--all` leaves 10GB free on D:, so go back and forth between the two. The
-quality is `--cq 25`, and a lower number looks better and makes a bigger file.
- It needs about 1GB of graphics memory,
-so run `stop-pi` first if the local model is loaded.
+Copies go in `D:\Media\Incoming\shrink`. With `--replace` each copy has to play all
+the way through, have the same tracks and look like the original in four places,
+and then it takes the original's place, which can't be undone. The quality is
+`--cq 25`, and a lower number looks better and makes a bigger file.
+
+It needs about 1GB of graphics memory, so run `stop-pi` first if the local model is
+loaded.
 
 ## On a TV
 

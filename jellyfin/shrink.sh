@@ -6,11 +6,11 @@
 # desktop's graphics card. Run it from claude-term on the desktop.
 #
 #   jellyfin/shrink.sh                       list what's worth shrinking
-#   jellyfin/shrink.sh [--cq N] FILE...      make smaller copies of these
-#   jellyfin/shrink.sh [--cq N] --all        same for the whole list, while there's room
-#   jellyfin/shrink.sh --swap                replace originals with their copies, asks first
+#   jellyfin/shrink.sh [--cq N] [--replace] FILE...   make smaller copies of these
+#   jellyfin/shrink.sh [--cq N] [--replace] --all     same for the whole list
 #
-# Copies go in D:\Media\Incoming\shrink, and only --swap touches an original.
+# Copies go in D:\Media\Incoming\shrink. With --replace each one is checked and
+# then takes its original's place, which deletes the original for good.
 # A lower --cq looks better and makes a bigger file.
 
 set -u
@@ -28,14 +28,16 @@ usage() { grep '^#   jellyfin' "$0" | sed 's/^# *//' >&2; exit 2; }
 fail() { echo "failed   $name: $1" >&2; failed=1; }
 
 if [ "${1:-}" = --cq ]; then
-    [ $# -ge 3 ] && [ "$3" != --swap ] || usage
+    [ $# -ge 3 ] || usage
     cq=$2
     shift 2
     case $cq in *[!0-9]* | '') usage ;; esac
     [ "$cq" -ge 15 ] && [ "$cq" -le 40 ] || { echo "shrink: --cq goes from 15 to 40" >&2; exit 2; }
 fi
+replace=
+[ "${1:-}" = --replace ] && { replace=1; shift; [ $# -ge 1 ] || usage; }
 case ${1:-} in
-    --all | --swap) [ $# = 1 ] || usage ;;
+    --all) [ $# = 1 ] || usage ;;
     -*) usage ;;
 esac
 [ -x "$bin/ffmpeg.exe" ] && [ -d $media ] || { echo "shrink: this only works in claude-term on the desktop" >&2; exit 1; }
@@ -57,6 +59,30 @@ complete() {
     [ "$(tracks "$1")" = "$(tracks "$2")" ] || { problem="it lost an audio or subtitle track"; return 1; }
 }
 
+# Whether all of a copy plays and it looks like its original in four places. Good
+# copies score about 0.96 and up.
+healthy() {
+    errors=$("$bin/ffmpeg.exe" -nostdin -v error -hwaccel cuda -hwaccel_output_format cuda -i "$(wslpath -w "$2")" -map 0:v:0 -f null - 2>&1) &&
+        [ -z "$errors" ] || { problem="it doesn't play all the way through"; return 1; }
+    "$bin/ffmpeg.exe" -nostdin -v error -i "$(wslpath -w "$2")" -map '0:a?' -f null - 2> /dev/null || { problem="its sound doesn't play"; return 1; }
+    length=$(probe "$1" -show_entries format=duration -of default=nw=1:nk=1)
+    for part_of in 0.15 0.4 0.65 0.85; do
+        at=$(echo "$length $part_of" | awk '{ printf "%d", $1 * $2 }')
+        score=$("$bin/ffmpeg.exe" -hide_banner -nostdin -ss "$at" -t 4 -i "$(wslpath -w "$1")" -ss "$at" -t 4 -i "$(wslpath -w "$2")" \
+            -lavfi '[0:v:0]format=yuv420p10le[a];[1:v:0]format=yuv420p10le[b];[a][b]ssim' -f null - 2>&1 | grep -o 'SSIM Y:[0-9.]*' | cut -d: -f2)
+        echo "${score:-0}" | awk '{ exit !($1 >= 0.92) }' || { problem="it doesn't match the original at ${at}s, scoring ${score:-nothing}"; return 1; }
+    done
+}
+
+swap() {
+    complete "$1" "$2" && healthy "$1" "$2" || { fail "$problem, so the original stays"; return 1; }
+    new=${1%.*}.mkv
+    [ "$1" = "$new" ] || [ ! -e "$new" ] || { fail "there's already a $(basename "$new")"; return 1; }
+    mv -f "$2" "$new" || { fail "couldn't move the copy, so the original stays"; return 1; }
+    [ "$1" = "$new" ] || rm -f "$1"
+    echo "replaced $name"
+}
+
 heavies() {
     find $media/Movies $media/Shows -type f \( -name '*.mkv' -o -name '*.mp4' -o -name '*.m4v' \) -size +300M | sort |
     while IFS= read -r file; do
@@ -71,35 +97,6 @@ if [ $# = 0 ]; then
         printf '%8s  %4.1f Mbps  %s\n' "$(gb "$(stat -c %s "$file")")" "$(kbps "$file" | awk '{ print $1 / 1000 }')" "$file"
     done
     exit
-fi
-
-if [ "$1" = --swap ]; then
-    [ -t 0 ] || { echo "shrink: --swap deletes originals, so run it in a terminal" >&2; exit 1; }
-    list=$(mktemp) || exit 1
-    trap 'rm -f "$list"' EXIT
-    find $out -type f -name '*.mkv' ! -name '*.part.mkv' 2> /dev/null | sort > "$list"
-    [ -s "$list" ] || { echo "nothing to swap"; exit; }
-    failed=0
-    all=
-    while IFS= read -r copy <&3; do
-        name=$(basename "$copy")
-        base=$media/${copy#"$out"/}
-        base=${base%.mkv}
-        file=
-        for ext in mkv mp4 m4v; do [ -f "$base.$ext" ] && { file=$base.$ext; break; }; done
-        [ -n "$file" ] || { fail "its original is gone"; continue; }
-        if [ -z "$all" ]; then
-            printf 'Delete the original of %s, %s, and use the %s copy? [y/N/all/quit] ' "$name" "$(gb "$(stat -c %s "$file")")" "$(gb "$(stat -c %s "$copy")")"
-            read -r answer || exit 1
-            case $answer in y | Y) ;; all) all=1 ;; quit | q) exit $failed ;; *) continue ;; esac
-        fi
-        complete "$file" "$copy" || { fail "$problem"; continue; }
-        mv -f "$copy" "$base.mkv" || { fail "couldn't move it"; continue; }
-        [ "$file" = "$base.mkv" ] || rm -f "$file"
-        echo "swapped  $name"
-    done 3< "$list"
-    find $out -mindepth 1 -type d -empty -delete
-    exit $failed
 fi
 
 if [ "$1" = --all ]; then
@@ -126,7 +123,10 @@ for file; do
     rel=${file#"$media"/}
     copy=$out/${rel%.*}.mkv
     part=${copy%.mkv}.part.mkv
-    [ -e "$copy" ] && { echo "skipped  $name: already done"; continue; }
+    if [ -e "$copy" ]; then
+        if [ -n "$replace" ]; then swap "$file" "$copy"; else echo "skipped  $name: already done"; fi
+        continue
+    fi
     [ -e "${copy%.mkv}.cq$cq.skip" ] && { echo "skipped  $name: it saved less than 20% last time"; continue; }
 
     # x265 sources gain little, and HDR needs handling this doesn't do.
@@ -138,7 +138,7 @@ for file; do
     free=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | tr -d '\r')
     [ "${free:-0}" -ge $vram ] || { fail "only ${free:-0} MiB of graphics memory is free, run stop-pi in pi-term first"; exit 1; }
     size=$(stat -c %s "$file")
-    [ "$(df --output=avail -B1 $media | tail -1)" -gt $((size + spare)) ] || { fail "not enough room on D:, use --swap first"; continue; }
+    [ "$(df --output=avail -B1 $media | tail -1)" -gt $((size + spare)) ] || { fail "not enough room on D:"; continue; }
 
     # mkv can't hold mp4's own subtitle format.
     subs=copy
@@ -162,5 +162,7 @@ for file; do
     mv "$part" "$copy"
     echo "$size $small $(($(date +%s) - start))" |
         awk -v name="$name" '{ printf "done     %s: %.1f GB to %.1f GB in %.0f min\n", name, $1 / 1e9, $2 / 1e9, $3 / 60 }'
+    [ -z "$replace" ] || swap "$file" "$copy"
 done
+[ -d $out ] && find $out -mindepth 1 -type d -empty -delete
 exit $failed
