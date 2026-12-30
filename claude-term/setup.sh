@@ -456,11 +456,16 @@ as_claude() { sudo -n -H -u claude env -C /home/claude PATH=/home/claude/.local/
 to_claude() { sudo -n install -D -o claude -g claude -m "$1" "$2" "/home/claude/$3"; }
 
 # Old chats keep working if their folder has the new home's name.
+# The names start with a dash, so they need the ./ in front.
+rename_chats='cd ~/.claude/projects && for d in ./-home-isaac*; do
+    [ -d "$d" ] || continue
+    new="./-home-claude${d#./-home-isaac}"
+    mkdir -p "$new" && find "$d" -mindepth 1 -maxdepth 1 -exec mv -n -t "$new" {} + && rmdir "$d" || exit 1
+done'
 move_in() {
     sudo -n install -d -o claude -g claude -m 700 /home/claude/.claude &&
         tar cf - -C ~/.claude projects history.jsonl | as_claude 'tar xf - -C ~/.claude --no-same-owner' &&
-        as_claude 'cd ~/.claude/projects && for d in -home-isaac*; do
-            [ ! -d "$d" ] || mv -nT "$d" "-home-claude${d#-home-isaac}"; done; touch ~/.claude/.moved-in'
+        as_claude "$rename_chats" && as_claude 'touch ~/.claude/.moved-in'
 }
 
 if [ -n "$desktop" ]; then
