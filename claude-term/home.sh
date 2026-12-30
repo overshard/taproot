@@ -69,11 +69,11 @@ if [ "$(id -un)" = claude ]; then
     fix 'ln -sfn "$repo/claude-term/browser/browser" ~/.local/bin/browser'
 
     for skill in claude-term/browser/skill dotfiles/claude/skills/x dotfiles/claude/skills/reddit; do
-        name=${skill##*/}
-        [ "$name" != skill ] || name=browser
-        step "Claude has the $name skill"
-        check '[ ~/.claude/skills/$name -ef $skill ]'
-        fix 'mkdir -p ~/.claude/skills && ln -sfn "$repo/$skill" ~/.claude/skills/$name'
+        called=${skill##*/}
+        [ "$called" != skill ] || called=browser
+        step "Claude has the $called skill"
+        check '[ ~/.claude/skills/$called -ef $skill ]'
+        fix 'mkdir -p ~/.claude/skills && ln -sfn "$repo/$skill" ~/.claude/skills/$called'
     done
 fi
 
