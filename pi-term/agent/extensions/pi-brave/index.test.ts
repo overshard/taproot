@@ -52,7 +52,7 @@ test("B1: DDG unreachable -> Brave Search fallback, not a hard error", async () 
 	// Fail every duckduckgo.com request at the network layer on the current page.
 	const page = ctxRef.pages()[ctxRef.pages().length - 1];
 	const cdp = await ctxRef.newCDPSession(page);
-	await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*://*.duckduckgo.com/*", requestStage: "Request" }] });
+	await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*://duckduckgo.com/*", requestStage: "Request" }] });
 	cdp.on("Fetch.requestPaused", (e: any) => {
 		cdp.send("Fetch.failRequest", { requestId: e.requestId, reason: "ConnectionRefused" }).catch(() => {});
 	});
