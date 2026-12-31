@@ -11,5 +11,14 @@
   "GenAILocalFoundationalModelSettings": 1,
   "DevToolsGenAiSettings": 1,
   "DefaultBrowserSettingEnabled": false,
-  "TorDisabled": true
+  "TorDisabled": true,
+  "SyncDisabled": true,
+  "BrowserSignin": 0,
+  "PasswordManagerEnabled": false,
+  "BackgroundModeEnabled": false,
+  "DefaultNotificationsSetting": 2,
+  "DefaultGeolocationSetting": 2,
+  "RestoreOnStartup": 5,
+  "DnsOverHttpsMode": "off",
+  "LocalNetworkAccessBlockedForUrls": ["*"]
 }

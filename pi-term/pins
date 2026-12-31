@@ -10,6 +10,7 @@ a4de69ba108345c4f9e94e64a57c5cdb9b3398dd35b28ceb4e01708d248e4ea2 strata/strata-q
 bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c tools/bun-linux-x64.zip https://github.com/oven-sh/bun/releases/download/bun-v1.4.4/bun-linux-x64.zip
 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9 tools/uv-x86_64-unknown-linux-gnu.tar.gz https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz
 c85e85aa3d1783ffaa649ee8dbbc22af7f87192d304602d37e3018226b394788 tools/brave-browser-archive-keyring.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+6ed957163275088a5ce52b525f82f145014e3289699d576ce26745a4249407f8 tools/kasmvncserver_debian_trixie_1.5.2_amd64.deb https://github.com/kasmtech/KasmVNC/releases/download/v1.5.2/kasmvncserver_debian_trixie_1.5.2_amd64.deb
 # Strata makes these two itself from a bigger download, so they have no address.
 af02d7e35c0f6f48124096cd695a823e15ae10e3c3770e63493dc8475ab946c3 dflash2/qwen4-35b-a3b-dflash2.q4_0-selq4.pack -
 b1e1d3a7a9e4bf862dcd5923ce661fb59bbd07907e594df5cf86a62ac235cb91 dflash2/draft_vocab.bin -

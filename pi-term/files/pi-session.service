@@ -20,6 +20,7 @@ Environment=STRATA_UPDATE_FEED=/opt/pi-term/strata STRATA_UPDATE_CHECK=0 STRATA_
 # speed. The kernel is shared by every WSL distro, so they're given back after.
 ExecStartPre=+/bin/sh -c 'sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; echo 8330 > /proc/sys/vm/nr_hugepages'
 ExecStart=/usr/local/lib/pi-term/session
+ExecStop=-/usr/local/lib/pi-term/browser/browser stop
 ExecStop=-/home/pi/.local/bin/strata launch --stop --preset qwen4-heretic
 ExecStopPost=+/bin/sh -c 'echo 0 > /proc/sys/vm/nr_hugepages; sync; echo 3 > /proc/sys/vm/drop_caches'
 TimeoutStopSec=45

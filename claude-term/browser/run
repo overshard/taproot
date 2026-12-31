@@ -2,19 +2,17 @@
 #
 # run
 #
-# Claude's Brave on a screen nobody sees until they open http://localhost:8601.
-# KasmVNC is the screen and the viewer, page.js is the only way in to it, and
-# Brave comes back if its last window is closed. `browser start` runs this as
-# claude, and it stops by itself once nobody has used it for half an hour.
+# Claude's Brave on a screen nobody sees until they open its page on localhost, and
+# pi's in pi-term. The settings file next to this says whose it is. KasmVNC is the
+# screen and the viewer, page.js is the only way in to it, and Brave comes back if
+# its last window is closed. `browser start` runs this, and it stops by itself once
+# nobody has used it for a while.
 
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
-state=$HOME/.cache/claude-browser
-# In .config and not .local/share, since wsl-backup skips that and this has logins.
-profile=$HOME/.config/claude-browser
+. "$here/settings"
 size=1280x800
-idle=30
 
 mkdir -p -m 700 "$state" "$profile/Default"
 
@@ -25,18 +23,18 @@ flock -n 9 || exit 0
 echo $$ > "$state/pid"
 touch "$state/used"
 
-export DISPLAY=:16
-rm -f /tmp/.X16-lock /tmp/.X11-unix/X16
+export DISPLAY=:$display
+rm -f "/tmp/.X$display-lock" "/tmp/.X11-unix/X$display"
 
-# A page open in this same Brave could reach the viewer's port as claude, so it has
+# A page open in this same Brave could reach the viewer's port as its owner, so it has
 # a new password every time that only page.js knows.
 password=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
-(umask 077; rm -f "$state/passwd"; printf '%s\n%s\n' "$password" "$password" | kasmvncpasswd -u claude -w "$state/passwd" >/dev/null)
+(umask 077; rm -f "$state/passwd"; printf '%s\n%s\n' "$password" "$password" | kasmvncpasswd -u "$owner" -w "$state/passwd" >/dev/null)
 
-# WSL distros share abstract sockets, so there's none for pi to find. publicIP
+# WSL distros share abstract sockets, so there's none for another one to find. publicIP
 # stops a lookup of this machine's address.
 Xkasmvnc "$DISPLAY" -geometry "$size" -depth 24 \
-    -interface 127.0.0.1 -websocketPort 8600 -httpd /usr/share/kasmvnc/www \
+    -interface 127.0.0.1 -websocketPort "$viewer_port" -httpd /usr/share/kasmvnc/www \
     -KasmPasswordFile "$state/passwd" -SecurityTypes None -sslOnly 0 -AlwaysShared \
     -nolisten tcp -nolisten local -publicIP 127.0.0.1 -FrameRate 30 9>&- &
 x=$!
@@ -57,18 +55,19 @@ stop() {
 trap stop TERM INT EXIT
 
 tries=0
-until [ -S /tmp/.X11-unix/X16 ]; do
+until [ -S "/tmp/.X11-unix/X$display" ]; do
     kill -0 "$x" && [ $tries -lt 50 ] || exit 1
     sleep 0.2
     tries=$((tries + 1))
 done
 
 openbox --config-file "$here/rc.xml" 9>&- &
-VIEWER_PASSWORD=$password bun "$here/page.js" 9>&- &
+OWNER=$owner PAGE_PORT=$page_port VIEWER_PORT=$viewer_port VIEWER_PASSWORD=$password bun "$here/page.js" 9>&- &
 page=$!
 
-# True while somebody has the viewer open, which is port 8600, or 2198 in hex.
-watched() { grep -q ':2198 [0-9A-F]*:[0-9A-F]* 01 ' /proc/net/tcp; }
+# True while somebody has the viewer open. The kernel lists ports in hex.
+viewer_hex=$(printf %04X "$viewer_port")
+watched() { grep -q ":$viewer_hex [0-9A-F]*:[0-9A-F]* 01 " /proc/net/tcp; }
 
 # The screen takes the viewer's size and keeps it, so put it back after they leave.
 # `browser` touches the used file, and handoff sets it hours ahead.
@@ -98,7 +97,7 @@ while kill -0 "$x" 2>/dev/null; do
     set_prefs || true
     # Not brave-browser, since that's a script and wouldn't pass on a TERM.
     /opt/brave.com/brave/brave --user-data-dir="$profile" \
-        --remote-debugging-port=9333 \
+        --remote-debugging-port="$devtools_port" \
         --no-first-run --no-default-browser-check --password-store=basic \
         --force-dark-mode --hide-crash-restore-bubble \
         about:blank 9>&- &

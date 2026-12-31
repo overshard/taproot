@@ -1,18 +1,19 @@
 // Regression tests for the 6 review bugs (+ UA-parse bonus). Run: bun test
-// All tests drive the real tool against the real headless Brave.
+// All tests drive the real tool against the real Brave, so its window opens tabs.
 import { test, expect, afterAll } from "bun:test";
 import ext, { __test, captureSlug, nextCaptureNum } from "./index.ts";
 import * as pw from "playwright-core";
-import { writeFileSync, chmodSync, mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // ---- CDP session instrumentation (B6) ----
 let ctxRef: any = null;
 let cdpDetached = 0;
-const origLaunch = pw.chromium.launchPersistentContext.bind(pw.chromium);
-(pw.chromium as any).launchPersistentContext = async (...args: any[]) => {
-	const ctx = await origLaunch(...args);
+const origConnect = pw.chromium.connectOverCDP.bind(pw.chromium);
+(pw.chromium as any).connectOverCDP = async (...args: any[]) => {
+	const br = await (origConnect as any)(...args);
+	const ctx = br.contexts()[0];
 	ctxRef = ctx;
 	const origNew = ctx.newCDPSession.bind(ctx);
 	ctx.newCDPSession = async (target: any) => {
@@ -24,7 +25,7 @@ const origLaunch = pw.chromium.launchPersistentContext.bind(pw.chromium);
 		};
 		return s;
 	};
-	return ctx;
+	return br;
 };
 
 let tool: any = null;
@@ -36,15 +37,6 @@ async function call(params: any) {
 }
 
 const dataUrl = (html: string) => "data:text/html," + encodeURIComponent(html);
-
-test("B7: braveUserAgent parses Chrome major from both --version formats", async () => {
-	writeFileSync("/tmp/fake-brave-chrome.sh", '#!/bin/sh\necho "Brave/1.85.108 Chrome/133.0.6943.142"\n');
-	writeFileSync("/tmp/fake-brave-bb.sh", '#!/bin/sh\necho "Brave Browser 159.1.101.68"\n');
-	chmodSync("/tmp/fake-brave-chrome.sh", 0o755);
-	chmodSync("/tmp/fake-brave-bb.sh", 0o755);
-	expect(__test.braveUserAgent("/tmp/fake-brave-chrome.sh")).toContain("Chrome/133");
-	expect(__test.braveUserAgent("/tmp/fake-brave-bb.sh")).toContain("Chrome/159");
-}, 30_000);
 
 test("B2: zero-hit DDG query must not poison the cooldown", async () => {
 	const zero = await call({ action: "search", query: "???" });
@@ -254,6 +246,38 @@ test("R13: reddit wall pattern matches subdomains only, not lookalikes", async (
 	expect(__test.detectWall("https://notreddit.com/login/", "Login", "")).toBe(null);
 	expect(__test.detectWall("https://reddit.com.evil.co/login/", "Login", "")).toBe(null);
 }, 30_000);
+
+// ---- One Brave for every session, that Isaac can open ----
+
+test("handoff keeps the page open and says where Isaac finds it", async () => {
+	await call({ action: "open", url: dataUrl("<title>login</title>please sign in") });
+	const missing = await call({ action: "handoff" });
+	expect(missing.r.isError).toBe(true);
+	const { txt } = await call({ action: "handoff", text: "sign in to example.org" });
+	expect(txt).toContain("http://localhost:8501");
+	expect(txt).toContain("sign in to example.org");
+	expect((await call({ action: "text" })).txt).toContain("please sign in");
+}, 60_000);
+
+test("close only closes this session's tab", async () => {
+	const other = await ctxRef.newPage();
+	await other.goto(dataUrl("<title>other</title>somebody else's tab"));
+	await call({ action: "open", url: dataUrl("<title>mine</title>my tab") });
+	await call({ action: "close" });
+	const again = await call({ action: "open", url: dataUrl("<title>back</title>back again") });
+	expect(again.txt).toContain("back again");
+	const titles = await Promise.all(ctxRef.pages().map((p: any) => p.title()));
+	expect(titles).toContain("other");
+	expect(titles).not.toContain("mine");
+	await ctxRef.pages()[titles.indexOf("other")].close();
+}, 60_000);
+
+test("it looks like an ordinary Brave", async () => {
+	const seen = dataUrl("<body><script>document.body.innerText=navigator.webdriver+' '+navigator.userAgent</script></body>");
+	const { txt } = await call({ action: "open", url: seen });
+	expect(txt).toContain("false Mozilla");
+	expect(txt).not.toContain("Headless");
+}, 60_000);
 
 // ---- pi-research capture action ----
 

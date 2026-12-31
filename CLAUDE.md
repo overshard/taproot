@@ -43,7 +43,7 @@ Desktop WSL, laptop WSL and the phone each have a claude-term, a thin client of 
 - Test a firewall change by cutting the tunnel during a download and counting what leaves `eth0`.
 - `setup.sh` run by `claude` only does `home.sh`.
 - `claude-term/claude/ask-first` decides what Claude asks about before it does it. Run `ask-first.test` after a change and add a line to it for every new case.
-- `claude-term/browser` is the `claude` user's Brave. Only `page.js` faces Windows, so any change to it has to keep refusing another site's Host and Origin. It shares `containers/claude/scripts/browser.js` with the VPS.
+- `claude-term/browser` is the `claude` user's Brave. Only `page.js` faces Windows, so any change to it has to keep refusing another site's Host and Origin. It shares `containers/claude/scripts/browser.js` with the VPS, and `pi-term` installs the same scripts for pi with `pi-term/files/browser-settings`. After a change test both.
 
 ## pi-term
 

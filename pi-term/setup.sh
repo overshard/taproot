@@ -130,7 +130,7 @@ check 'cmp claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 fix 'root_file 644 claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 
 # To add a package, add it to this list.
-for package in ca-certificates curl fd-find ffmpeg git jq less neovim nftables procps python3 qbittorrent-nox ripgrep tmux tree unzip wireguard-tools xz-utils; do
+for package in ca-certificates curl fd-find ffmpeg fonts-liberation fonts-noto-color-emoji fonts-noto-core git jq less neovim nftables openbox procps python3 qbittorrent-nox ripgrep tmux tree unzip wireguard-tools x11-xserver-utils xz-utils; do
     step "$package is installed"
     check 'dpkg-query -W -f="\${db:Status-Abbrev}" $package | grep "^ii"'
     fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'
@@ -283,7 +283,7 @@ or_stop
 # ============================================================================
 # PROGRAMS
 #
-# Brave for the whole distro, and bun, uv, pi and Strata in pi's own home.
+# Brave and its viewer for the whole distro, and bun, uv, pi and Strata in pi's own home.
 # ============================================================================
 
 step "apt trusts Brave's key"
@@ -298,6 +298,27 @@ fix 'root_file 644 pi-term/files/brave.list /etc/apt/sources.list.d/brave-browse
 step "Brave's extras are turned off"
 check 'cmp pi-term/files/brave-policy.json /etc/brave/policies/managed/pi-strip.json'
 fix 'root_file 644 pi-term/files/brave-policy.json /etc/brave/policies/managed/pi-strip.json'
+
+kasm_version=1.5.2
+step "KasmVNC $kasm_version is installed"
+check 'dpkg-query -W -f="\${db:Status-Abbrev} \${Version}" kasmvncserver | grep "^ii *$kasm_version"'
+fix 'sudo -n apt-get install -y -qq $store/tools/kasmvncserver_debian_trixie_${kasm_version}_amd64.deb'
+
+# The same scripts as Claude's browser in claude-term, with pi's own settings. Copies
+# owned by root, since pi can't read isaac's taproot.
+for script in run browser page.js; do
+    step "the browser's $script is in place"
+    check 'cmp claude-term/browser/$script /usr/local/lib/pi-term/browser/$script'
+    fix 'root_file 755 claude-term/browser/$script /usr/local/lib/pi-term/browser/$script'
+done
+
+step "the browser's window settings are in place"
+check 'cmp claude-term/browser/rc.xml /usr/local/lib/pi-term/browser/rc.xml'
+fix 'root_file 644 claude-term/browser/rc.xml /usr/local/lib/pi-term/browser/rc.xml'
+
+step "the browser is set up as pi's"
+check 'cmp pi-term/files/browser-settings /usr/local/lib/pi-term/browser/settings'
+fix 'root_file 644 pi-term/files/browser-settings /usr/local/lib/pi-term/browser/settings'
 
 step "pi has bun"
 check 'as_pi "[ -x ~/.bun/bin/bun ] && [ -x ~/.local/bin/node ] && [ -x ~/.local/bin/bun ]"'
@@ -391,10 +412,11 @@ for extension in pi-brave pi-math pi-peek; do
 done
 
 # Turns on most of Brave's ad blocking lists, in the profile pi-brave uses. A new
-# profile has to download the catalog first, so the first try can find none.
+# profile has to download the catalog first, so the first try can find none. Only one
+# Brave can use the profile, so pi's stops first.
 step "Brave has its filter lists"
 check 'as_pi "[ -f ~/.pi/agent/extensions/pi-brave/profile/.lists-on ]"'
-fix 'as_pi "cd ~/.pi/agent/extensions/pi-brave && for try in 1 2 3; do timeout 90 bun run seed-lists.ts | tee /tmp/lists; grep -q \"^rows seen: [1-9]\" /tmp/lists && touch profile/.lists-on && break; done"'
+fix 'as_pi "/usr/local/lib/pi-term/browser/browser stop; cd ~/.pi/agent/extensions/pi-brave && for try in 1 2 3; do timeout 90 bun run seed-lists.ts | tee /tmp/lists; grep -q \"^rows seen: [1-9]\" /tmp/lists && touch profile/.lists-on && break; done"'
 
 # pi gives extensions its own packages when it loads them, but a plain bun test
 # only finds them through here.

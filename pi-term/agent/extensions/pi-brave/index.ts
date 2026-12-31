@@ -1,128 +1,66 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { chromium, type BrowserContext, type Page } from "playwright-core";
-import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 const EXT_DIR = dirname(fileURLToPath(import.meta.url));
-const PROFILE_DIR = process.env.PI_BRAVE_PROFILE_DIR || join(EXT_DIR, "profile");
 const SHOT_DIR = join(EXT_DIR, "shots");
 
-const BRAVE_CANDIDATES = [
-	"/usr/bin/brave-browser",
-	"/usr/bin/brave-browser-stable",
-	"/usr/bin/brave-browser-beta",
-	"/opt/brave.com/brave/brave-browser",
-];
+// setup.sh installs this from taproot's claude-term/browser. It runs one Brave for
+// every pi session, on a screen Isaac can open at VIEWER, and stops it when nobody
+// has used it for a while. The ports are in its settings file.
+const BROWSER = "/usr/local/lib/pi-term/browser/browser";
+const DEVTOOLS = "http://127.0.0.1:9332";
+const VIEWER = "http://localhost:8501";
 
-function findBrave(): string {
-	for (const p of BRAVE_CANDIDATES) if (existsSync(p)) return p;
-	throw new Error("Brave not found. Install: https://brave.com/linux/");
-}
+const execFileAsync = promisify(execFile);
 
-// Real Brave UA (no "HeadlessChrome" marker), major version matched to the installed binary.
-function braveUserAgent(binary: string): string {
-	let major = "159";
+async function browserCommand(command: "start" | "keep") {
 	try {
-		const out = execFileSync(binary, ["--version"], { encoding: "utf8" });
-		// Prefer the Chrome major from "... Chrome/133.y" output; "Brave Browser 159.x" builds
-		// carry no Chrome token, so fall back to their own major. Never grab an arbitrary
-		// leading number ("Brave/1.85.x" would otherwise yield Chrome/1).
-		const m = out.match(/Chrome\/(\d+)/) ?? out.match(/Brave Browser (\d+)/) ?? out.match(/(\d+)\./);
-		if (m) major = m[1];
-	} catch {}
-	return `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`;
+		await execFileAsync(BROWSER, [command], { timeout: 45_000 });
+	} catch (err: any) {
+		throw new Error(`Brave didn't start: ${(err?.stderr || err?.message || String(err)).trim()}`);
+	}
 }
 
-let context: BrowserContext | null = null;
+let browser: Browser | null = null;
 let page: Page | null = null;
-let idleTimer: ReturnType<typeof setTimeout> | null = null;
-const IDLE_CLOSE_MS = 5 * 60_000; // close browser after 5 min of no tool calls
 
-async function shutdownBrowser() {
-	if (idleTimer) clearTimeout(idleTimer);
-	idleTimer = null;
-	const ctx = context;
-	context = null;
+// Closes this session's tab and lets go of Brave, which keeps running for any other
+// session and for Isaac.
+async function letGo() {
+	const pg = page;
+	const br = browser;
 	page = null;
-	await ctx?.close().catch(() => {});
-}
-
-function resetIdleTimer() {
-	if (idleTimer) clearTimeout(idleTimer);
-	idleTimer = setTimeout(() => {
-		shutdownBrowser().catch(() => {});
-	}, IDLE_CLOSE_MS);
-}
-
-// The --user-agent flag leaves Sec-Ch-Ua client hints empty/mismatched,
-// which is a fingerprinting red flag. Set full UA metadata via CDP instead.
-async function applyUaOverride(ctx: BrowserContext, pg: Page) {
-	const ua = braveUserAgent(findBrave());
-	const major = (ua.match(/Chrome\/(\d+)/) || [, "159"])[1];
-	const cdp = await ctx.newCDPSession(pg);
-	await cdp.send("Network.setUserAgentOverride", {
-		userAgent: ua,
-		userAgentMetadata: {
-			brands: [
-				{ brand: "Chromium", version: major },
-				{ brand: "Not?A_Brand", version: "24" },
-				{ brand: "Brave", version: major },
-			],
-			fullVersionList: [
-				{ brand: "Chromium", version: `${major}.0.0.0` },
-				{ brand: "Not?A_Brand", version: "24.0.0.0" },
-				{ brand: "Brave", version: `${major}.0.0.0` },
-			],
-			platform: "Linux",
-			platformVersion: "13.0.0",
-			architecture: "x86",
-			bitness: "64",
-			model: "",
-			mobile: false,
-		},
-	});
+	browser = null;
+	await pg?.close().catch(() => {});
+	await br?.close().catch(() => {});
 }
 
 async function ensurePage(): Promise<Page> {
-	if (page && !page.isClosed()) return page;
-	if (!context) {
-		context = await chromium.launchPersistentContext(PROFILE_DIR, {
-			executablePath: findBrave(),
-			headless: true,
-			chromiumSandbox: true, // Playwright turns Brave's own sandbox off by default
-			args: [
-				`--user-agent=${braveUserAgent(findBrave())}`,
-				"--disable-blink-features=AutomationControlled",
-				"--no-first-run",
-				"--no-default-browser-check",
-				"--disable-session-crashed-bubble",
-				"--window-size=1366,900",
-			],
-			// --disable-component-update is a Playwright default; without removing it
-			// Brave never downloads its filter list catalog/resources.
-			ignoreDefaultArgs: ["--enable-automation", "--disable-component-update"],
-			viewport: { width: 1366, height: 900 },
-		});
-		// If the context dies (crash, browser quit, external close), clear our
-		// references so the next tool call relaunches instead of using dead handles.
-		context.on("close", () => {
-			context = null;
+	// Also tells it that it's still in use.
+	await browserCommand("start");
+	if (!browser?.isConnected()) {
+		page = null;
+		// noDefaults leaves downloads and the dark theme how Brave has them.
+		const br = await chromium.connectOverCDP(DEVTOOLS, { noDefaults: true });
+		br.on("disconnected", () => {
+			if (browser !== br) return;
+			browser = null;
 			page = null;
 		});
+		browser = br;
 	}
-	// Brave restores the previous session's tabs on launch; always start from a
-	// fresh page and close whatever else came back with the session.
-	page = await context.newPage();
-	for (const pg of context.pages()) {
-		if (pg !== page && !pg.isClosed()) await pg.close().catch(() => {});
+	if (!page || page.isClosed()) {
+		page = await browser.contexts()[0].newPage();
+		page.setDefaultTimeout(30_000);
 	}
-	page.setDefaultTimeout(30_000);
-	resetIdleTimer();
-	await applyUaOverride(context, page);
+	// Brave hardly draws a tab that's behind another one, and pages wait on that.
+	await page.bringToFront();
 	return page;
 }
 
@@ -397,7 +335,7 @@ async function searchWeb(p: Page, query: string): Promise<{ hits: SearchHit[]; e
 	return { hits, engine: hits.length ? "brave" : "none" };
 }
 
-export const __test = { braveUserAgent, extractText, detectWall, redirectMarker, ddgAvailable, markDdgFailed };
+export const __test = { extractText, detectWall, redirectMarker, ddgAvailable, markDdgFailed };
 
 export default function (pi: ExtensionAPI) {
 	const BrowserParams = Type.Object({
@@ -413,6 +351,7 @@ export default function (pi: ExtensionAPI) {
 				Type.Literal("back"),
 				Type.Literal("screenshot"),
 				Type.Literal("capture"),
+				Type.Literal("handoff"),
 				Type.Literal("close"),
 			],
 			{ description: "Browser action to perform" },
@@ -422,7 +361,7 @@ export default function (pi: ExtensionAPI) {
 		name: Type.Optional(Type.String({ description: "Filename slug for capture (default: slug of page title)" })),
 		query: Type.Optional(Type.String({ description: "DuckDuckGo search query (action: search)" })),
 		selector: Type.Optional(Type.String({ description: "CSS selector (actions: click, type, text)" })),
-		text: Type.Optional(Type.String({ description: "Text to type into selector (action: type)" })),
+		text: Type.Optional(Type.String({ description: "Text to type into selector (action: type), or what Isaac has to do (action: handoff)" })),
 		maxChars: Type.Optional(Type.Number({ description: "Max chars of page text to return (default 20000)" })),
 	});
 
@@ -431,14 +370,13 @@ export default function (pi: ExtensionAPI) {
 		label: "Brave Browser",
 		executionMode: "sequential",
 		description:
-			"Drive a real headless Brave browser (CDP) with Brave's native filter lists. Actions: open (url), search (query; DuckDuckGo with Brave Search fallback), text (page text, optional selector), html (raw page html), click (selector), type (selector+text), scroll, back, screenshot (saves png, returns path), capture (url+dir: save full page text to dir/NNN-<name>.md with a url/fetched/title header, return title + ~2k preview, close page for the next source), close. Page state persists between calls.",
+			"Drive a real Brave browser (CDP) with Brave's native filter lists. Actions: open (url), search (query; DuckDuckGo with Brave Search fallback), text (page text, optional selector), html (raw page html), click (selector), type (selector+text), scroll, back, screenshot (saves png, returns path), capture (url+dir: save full page text to dir/NNN-<name>.md with a url/fetched/title header, return title + ~2k preview, close page for the next source), handoff (text: what's needed; shows Isaac this page so he can do a captcha or a login himself, then tell him and wait), close. Page state persists between calls. Never solve a captcha or type a password, use handoff.",
 		parameters: BrowserParams,
 		async execute(_toolCallId, params, signal) {
 			const maxChars = params.maxChars ?? 20000;
-			resetIdleTimer();
 			try {
 				if (params.action === "close") {
-					await shutdownBrowser();
+					await letGo();
 					return { content: [{ type: "text", text: "Browser closed." }], details: {} };
 				}
 				// Param errors for capture surface before the browser launches:
@@ -517,7 +455,6 @@ export default function (pi: ExtensionAPI) {
 						if (!params.selector) throw new Error("selector required");
 						const old = p;
 						const urlBefore = p.url();
-						const beforePages = new Set(p.context().pages());
 						// CDP tells us the instant the renderer decides to open a window,
 						// even if the navigation itself takes seconds (Playwright's popup
 						// event only fires after the new page responds).
@@ -533,13 +470,12 @@ export default function (pi: ExtensionAPI) {
 							await p.waitForTimeout(300);
 							// Only block on the popup when the renderer actually opened one;
 							// a normal click returns immediately.
-							const popup = opening ? await popupPromise : null;
-							const newTab = popup ?? p.context().pages().find((pg) => !beforePages.has(pg) && !pg.isClosed());
+							// Any other new tab is another session's or Isaac's.
+							const newTab = opening ? await popupPromise : null;
 							if (newTab) {
-								// The click opened a new tab: switch to it, close the old one,
-								// and apply the same UA override (CDP sessions are per-page).
+								// The click opened a new tab: switch to it and close the old one.
 								await newTab.waitForLoadState("domcontentloaded").catch(() => {});
-								await applyUaOverride(newTab.context(), newTab);
+								newTab.setDefaultTimeout(30_000);
 								await old.close().catch(() => {});
 								p = newTab;
 								page = newTab;
@@ -608,7 +544,7 @@ export default function (pi: ExtensionAPI) {
 							`\n---\n\n`;
 						writeFileSync(file, header + full + "\n", "utf8");
 						// Fresh page per source: state can't leak between captures
-						// (pi-research protocol). The browser context persists.
+						// (pi-research protocol). Brave itself keeps running.
 						await p.close().catch(() => {});
 						page = null;
 						return {
@@ -621,6 +557,19 @@ export default function (pi: ExtensionAPI) {
 								},
 							],
 							details: { file, url: finalUrl, title, chars: full.length, wall: wall ?? null },
+						};
+					}
+					case "handoff": {
+						if (!params.text) throw new Error("text required (what Isaac has to do)");
+						await browserCommand("keep"); // he may take hours to get to it
+						return {
+							content: [
+								{
+									type: "text",
+									text: `The page is ready for Isaac at ${VIEWER}\nURL: ${p.url()}\nNeeded: ${params.text}\n\nTell him that link and what's needed, then stop and wait for him to say it's done. The same page is still open for the next call.`,
+								},
+							],
+							details: { url: p.url(), viewer: VIEWER },
 						};
 					}
 					case "screenshot": {
@@ -646,6 +595,6 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	pi.on("session_shutdown", async () => {
-		await shutdownBrowser();
+		await letGo();
 	});
 }

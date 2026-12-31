@@ -2,17 +2,17 @@
 //
 // page.js
 //
-// The page in front of KasmVNC, at http://localhost:8601. There's no login, since
+// The page in front of KasmVNC, on the page_port in settings. There's no login, since
 // only this machine can reach it, so it refuses any request a website could have
 // made. Another site's page sends its own Origin, and one that points its name at
 // this machine sends its own Host.
 
 import { connect, createServer } from "node:net";
 
-const PORT = 8601;
-const VIEWER = 8600;
+const PORT = Number(process.env.PAGE_PORT);
+const VIEWER = Number(process.env.VIEWER_PORT);
 const HOSTS = [`localhost:${PORT}`, `127.0.0.1:${PORT}`];
-const LOGIN = "Basic " + Buffer.from(`claude:${process.env.VIEWER_PASSWORD}`).toString("base64");
+const LOGIN = "Basic " + Buffer.from(`${process.env.OWNER}:${process.env.VIEWER_PASSWORD}`).toString("base64");
 
 function answer(socket, status, extra = "", body = "") {
 	socket.end(`HTTP/1.1 ${status}\r\nContent-Type: text/plain\r\nContent-Length: ${Buffer.byteLength(body)}\r\n` +

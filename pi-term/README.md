@@ -21,7 +21,7 @@ In `claude-term` on the desktop:
 | Command | What it does |
 |---|---|
 | `pi-term` | Opens it, the same as `wsl -d pi-term` from Windows |
-| `pi-term backup` | Backs it up to Windows. Also runs daily with Claude, and from `stop-pi` |
+| `pi-term backup` | Backs it up to Windows. Also runs daily from `start-claude`, and from `stop-pi` |
 | `pi-term backups` | Lists the snapshots there are |
 | `pi-term restore <id> <path>` | Puts one file or folder back from a snapshot, with pi stopped |
 | `pi-term build` | Makes the distro from nothing |
@@ -82,6 +82,20 @@ To set it up or change servers:
 
 The file has a private key, so it isn't in the repo. `pi-term rebuild` puts it back
 from the backup, and it's worth keeping in a Bitwarden secure note too. Don't put it on `D:`, where other accounts can read it.
+
+## pi's browser
+
+pi has its own Brave, separate from Claude's, and it goes through Mullvad like the
+rest of pi. It starts when pi uses the web and stops after 10 minutes without use, or
+with `stop-pi`.
+
+Open <http://localhost:8501> in a Windows browser to watch it, sign in to something or
+do a captcha. pi asks with a link when it needs that. There's no password, since only
+this machine can open it.
+
+pi can use anything that's signed in there and has no permission prompts, so only sign
+in to things you'd let it have. It's in the backup, and the scripts are shared with
+[Claude's](../claude-term/README.md).
 
 ## Building it
 
@@ -159,4 +173,5 @@ since the tuning is for this version. For a new one, change every `strata/` line
   which closes `claude-term` too.
 - Strata won't start: something else is using the graphics card. The preset asks
   for 1,228 experts and leaves about 400MB of its memory free.
+- pi's browser won't start: `sudo -u pi cat /home/pi/.cache/pi-browser/log` says why.
 - `systemctl status pi-session` and `journalctl -u pi-session` have the rest.

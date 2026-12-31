@@ -2,25 +2,27 @@
 #
 # browser
 #
-# Claude's own Brave on the desktop. It starts when it's needed, stops after half
-# an hour without use, and http://localhost:8601 in a Windows browser shows it.
+# Claude's own Brave on the desktop, or pi's in pi-term. It starts when it's needed,
+# stops after a while without use, and a Windows browser can open its page. That's
+# http://localhost:8601 for Claude's and http://localhost:8501 for pi's.
 #
 #   browser start | stop | status
+#   browser keep                    leave it running for 8 hours
 #
-# Every other command is containers/claude/scripts/browser.js, which says what
+# For Claude every other command is containers/claude/scripts/browser.js, which says what
 # each one takes.
 
 here=$(dirname "$(readlink -f "$0")")
-state=$HOME/.cache/claude-browser
-site=http://localhost:8601
+. "$here/settings"
+site=http://localhost:$page_port
 
-[ "$(id -un)" = claude ] || { echo "Only the claude user has a browser. Use start-claude, or sudo -iu claude" >&2; exit 1; }
+[ "$(id -un)" = "$owner" ] || { echo "This browser is only for the $owner user, so use sudo -iu $owner" >&2; exit 1; }
 
 running() { [ -f "$state/lock" ] && ! flock -n "$state/lock" true; }
-ready() { curl -fs -m 2 -o /dev/null http://127.0.0.1:9333/json/version && curl -s -m 2 -o /dev/null $site; }
+ready() { curl -fs -m 2 -o /dev/null http://127.0.0.1:$devtools_port/json/version && curl -s -m 2 -o /dev/null $site; }
 
 start() {
-    running && ready && return
+    if running && ready; then touch "$state/used"; return; fi
     mkdir -p -m 700 "$state"
     # -f so it outlives the command that started it.
     running || setsid -f "$here/run" > "$state/log" 2>&1 < /dev/null
@@ -34,6 +36,8 @@ start() {
 
 case ${1:-} in
 start) start; echo "Running, see it at $site" ;;
+# Isaac may take hours to get to it.
+keep) start; touch -d '+8 hours' "$state/used" ;;
 stop)
     running || { echo "It isn't running."; exit 0; }
     kill -TERM "$(cat "$state/pid")"
@@ -41,10 +45,9 @@ stop)
     echo "Stopped." ;;
 status) if running; then echo "Running, see it at $site"; else echo "Not running."; fi ;;
 *)
+    [ -n "$driver" ] || { echo "usage: browser start | stop | status | keep" >&2; exit 2; }
     start
-    touch "$state/used"
-    # Isaac may take hours to get to it.
     case "$1 ${3:-}" in handoff* | "-t handoff") touch -d '+8 hours' "$state/used" ;; esac
-    export BROWSER_HOST=127.0.0.1 BROWSER_PORT=9333 BROWSER_SITE=$site BROWSER_PUSH=off
-    exec bun "$here/../../containers/claude/scripts/browser.js" "$@" ;;
+    export BROWSER_HOST=127.0.0.1 BROWSER_PORT=$devtools_port BROWSER_SITE=$site BROWSER_PUSH=off
+    exec bun "$driver" "$@" ;;
 esac

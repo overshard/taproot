@@ -1,0 +1,15 @@
+# Whose browser this is and where it listens. pi-term has its own copy of this file,
+# pi-term/files/browser-settings, and shares the rest. WSL distros share localhost, so
+# every number has to differ from that one's.
+owner=claude
+display=16
+viewer_port=8600
+page_port=8601
+devtools_port=9333
+# Minutes without use before it stops.
+idle=30
+state=$HOME/.cache/claude-browser
+# In .config and not .local/share, since wsl-backup skips that and this has logins.
+profile=$HOME/.config/claude-browser
+# What runs the commands that aren't about starting and stopping.
+driver=$here/../../containers/claude/scripts/browser.js
