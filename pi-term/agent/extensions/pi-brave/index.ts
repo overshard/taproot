@@ -264,61 +264,36 @@ async function braveSearch(p: Page, query: string): Promise<SearchHit[]> {
 }
 
 async function ddgSearch(p: Page, query: string): Promise<SearchHit[]> {
-	// POST form endpoint avoids the lite.duckduckgo.com bot challenge.
-	async function parseHtml(): Promise<SearchHit[]> {
-		return p.evaluate(() => {
-			const hits: { title: string; url: string; snippet: string }[] = [];
-			for (const row of document.querySelectorAll("div.result, div.web-result")) {
-				if (row.classList.contains("result--ad")) continue; // skip ad slots
-				const a = row.querySelector("a.result__a") as HTMLAnchorElement | null;
-				if (!a) continue;
-				if (a.href.includes("duckduckgo.com/y.js")) continue; // ad redirect link
-				let url = a.href;
-				try {
-					const u = new URL(url);
-					if (u.hostname.includes("duckduckgo.com") && u.searchParams.has("uddg")) {
-						url = u.searchParams.get("uddg")!;
-					}
-				} catch {}
-				hits.push({
-					title: a.innerText.trim(),
-					url,
-					snippet: (row.querySelector(".result__snippet") as HTMLElement | null)?.innerText.trim() ?? "",
-				});
-				if (hits.length >= 10) break;
-			}
-			return hits;
-		});
-	}
-
-	// Direct GET with the query param — one navigation, no form dance or wait timeout.
-	await p.goto(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, { waitUntil: "domcontentloaded" });
-
-	const bodyText = await p.evaluate(() => document.body.innerText);
-	const challenged = bodyText.includes("bots use DuckDuckGo") || bodyText.includes("anonymized error code");
-	if (challenged) {
-		// Fallback: lite endpoint sometimes slips through when html is challenged.
-		await p.goto(`https://lite.duckduckgo.com/lite/?q=${encodeURIComponent(query)}`, { waitUntil: "domcontentloaded" });
-		const liteHits = await p.evaluate(() => {
-			const hits: { title: string; url: string; snippet: string }[] = [];
-			for (const a of document.querySelectorAll("a.result-link")) {
-				let url = (a as HTMLAnchorElement).href;
-				try {
-					const u = new URL(url);
-					if (u.hostname.includes("duckduckgo.com") && u.searchParams.has("uddg")) url = u.searchParams.get("uddg")!;
-				} catch {}
-				const snippet = a.closest("tr")?.querySelector("td.result-snippet") as HTMLElement | null;
-				hits.push({ title: a.innerText.trim(), url, snippet: snippet?.innerText.trim() ?? "" });
-				if (hits.length >= 10) break;
-			}
-			return hits;
-		});
-		if (liteHits.length) return liteHits;
-		markDdgFailed(); // both endpoints challenged/blocked
+	// The ordinary site. Its plain html and lite pages give a VPN's address a captcha.
+	await p.goto(`https://duckduckgo.com/?q=${encodeURIComponent(query)}`, { waitUntil: "domcontentloaded" });
+	const outcome = await p
+		.waitForFunction(
+			() => {
+				const text = document.body?.innerText ?? "";
+				if (text.includes("bots use DuckDuckGo") || text.includes("anonymized error code")) return "challenged";
+				if (document.querySelector("article[data-testid=result]")) return "results";
+				return text.includes("No results found for") ? "none" : false;
+			},
+			undefined,
+			{ timeout: 15_000 },
+		)
+		.then((h) => h.jsonValue());
+	if (outcome === "challenged") {
+		markDdgFailed();
 		return [];
 	}
 	// Zero results are a legitimate answer, not a failure: don't poison the cooldown.
-	return await parseHtml();
+	// Ads are articles too, with a test id of their own.
+	return p.evaluate(() =>
+		[...document.querySelectorAll("article[data-testid=result]")]
+			.map((row) => {
+				const a = row.querySelector("a[data-testid=result-title-a]") as HTMLAnchorElement | null;
+				const snippet = row.querySelector("[data-result=snippet]") as HTMLElement | null;
+				return { title: a?.innerText.trim() ?? "", url: a?.href ?? "", snippet: snippet?.innerText.trim() ?? "" };
+			})
+			.filter((h) => h.url.startsWith("http"))
+			.slice(0, 10),
+	);
 }
 
 async function searchWeb(p: Page, query: string): Promise<{ hits: SearchHit[]; engine: string }> {

@@ -10,7 +10,7 @@ http://localhost:8501.
 One `browser` tool:
 
 - `open` — navigate to a URL, returns title + readable page text
-- `search` — DuckDuckGo (html endpoint), falls back to Brave Search if DDG
+- `search` — DuckDuckGo, falls back to Brave Search if DDG
   challenges/errors (5-min cooldown after a DDG failure so we don't get IP-banned)
 - `text` / `html` — current page content (optional CSS selector)
 - `click` / `type` / `scroll` / `back` — interaction; page state persists between calls
