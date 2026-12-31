@@ -53,6 +53,7 @@ function nextPhaseGuidance(plan: Plan): string {
 export function buildPlanSnapshot(plan: Plan): { content: string; hash: string; bytes: number } {
 	const lines: string[] = [];
 	lines.push(`[PI-PLAN ACTIVE] ${plan.slug} — status: ${plan.status}`);
+	lines.push("This snapshot replaces any earlier pi-plan snapshot in this chat; use it alone.");
 	lines.push(`Goal: ${plan.goal || "(not set)"}`);
 	lines.push(`Relative paths and checks are in: ${plan.cwd}`);
 	if (plan.constraints.length > 0) {

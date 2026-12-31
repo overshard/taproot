@@ -91,6 +91,7 @@ export default function (pi: ExtensionAPI) {
   let watermarkEntryId: string | null = null;
   let extractController: AbortController | null = null;
   let lastCtx: ExtensionContext | null = null;
+  let pruneAfterCompact = false;
   const index = new MemoryIndex();
 
   function ctxModel() {
@@ -341,8 +342,18 @@ export default function (pi: ExtensionAPI) {
     }
   });
 
-  // Prune stale snapshot copies: keep only the latest in model context.
+  // Stale snapshot copies are only pruned right after a compaction, when the
+  // prompt cache is gone anyway. context_edit rewrites the context near its
+  // start, so pruning at any other settle makes the next message reread the
+  // whole chat (2026-12-31: 98,950 tokens, 74 seconds). Older snapshots stay
+  // in context meanwhile; each new snapshot says it replaces them.
+  pi.on("session_compact", () => {
+    pruneAfterCompact = true;
+  });
+
   pi.on("agent_before_settle", async (event, ctx) => {
+    if (!pruneAfterCompact) return;
+    pruneAfterCompact = false;
     try {
       const branch = ctx.sessionManager.getBranch() as SessionEntryLike[];
       const snapshots = branch.filter(

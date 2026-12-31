@@ -27,6 +27,7 @@ describe("hash-gated injection (F1/F6)", () => {
 		];
 		const snap = buildPlanSnapshot(p);
 		expect(snap.content).toContain("[PI-PLAN ACTIVE] inj");
+		expect(snap.content).toContain("replaces any earlier pi-plan snapshot");
 		expect(snap.content).toContain("Build the widget");
 		expect(snap.content).toContain("Write parser");
 		expect(snap.content).toContain("NEXT PHASE: Draft");

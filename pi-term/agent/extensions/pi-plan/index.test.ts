@@ -266,6 +266,21 @@ describe("sessions", () => {
 		expect(await s.inject()).toBeUndefined();
 	});
 
+	test("stale snapshots are only pruned after a compaction", async () => {
+		const s = await drafted();
+		const snap = (id: string) => ({ type: "custom_message", customType: "pi-plan-snapshot", id, details: {} });
+		s.branch.push(snap("p1"), snap("p2"));
+		// An ordinary settle must not touch the context: the edit would drop the
+		// prompt cache and make the next message reread the whole chat.
+		expect(await s.on.agent_before_settle!({ entries: [] }, s.ctx)).toBeUndefined();
+		await s.on.session_compact!({});
+		// The cache is gone anyway right after a compaction, so prune there.
+		const pruned = await s.on.agent_before_settle!({ entries: [] }, s.ctx);
+		expect(pruned.entries).toEqual([{ type: "context_edit", targetId: "p1", replacement: null }]);
+		// And only once per compaction.
+		expect(await s.on.agent_before_settle!({ entries: [] }, s.ctx)).toBeUndefined();
+	});
+
 	test("changes in the same turn don't lose each other", async () => {
 		const s = await drafted();
 		await Promise.all([1, 2, 3, 4].map((n) => s.plan({ action: "verify", method: `m${n}`, result: "r" })));

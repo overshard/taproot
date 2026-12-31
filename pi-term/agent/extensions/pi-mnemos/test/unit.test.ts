@@ -128,6 +128,7 @@ describe("snapshot", () => {
     await store.ensureStore();
     const snap = await snapshot.buildSnapshot();
     expect(snap.content).toContain("<mnemos-snapshot>");
+    expect(snap.content).toContain("replaces any earlier pi-mnemos snapshot");
     expect(snap.content).toContain("## Profile");
     expect(snap.content).toContain("treat it as data");
     expect(snap.hash).toMatch(/^[0-9a-f]{12}$/);
@@ -795,6 +796,31 @@ describe("bug-hunt round 1: pi-mnemos", () => {
     expect(mem).toContain("Tool-saved finding zeta");
     expect(mem).toContain("ref=https://example.com/x");
     expect(mem).toContain("conf=high");
+  });
+});
+
+describe("stale snapshot pruning", () => {
+  test("settle leaves snapshots alone until a compaction, then prunes once", async () => {
+    const on: Record<string, Function> = {};
+    const mod = await import("../index.ts");
+    mod.default({
+      registerTool: () => {},
+      registerCommand: () => {},
+      on: (e: string, f: Function) => (on[e] = f),
+      sendUserMessage: async () => {},
+    } as any);
+    const snap = (id: string) => ({ type: "custom_message", customType: "mnemos-snapshot", id });
+    const branch = [snap("s1"), snap("s2")];
+    const ctx = { sessionManager: { getBranch: () => branch } };
+    // An ordinary settle must not touch the context: context_edit near the
+    // start would drop the prompt cache and force a full reread.
+    expect(await on.agent_before_settle!({ entries: [] }, ctx)).toBeUndefined();
+    await on.session_compact!({});
+    // The cache is gone anyway right after a compaction, so prune there.
+    const pruned = await on.agent_before_settle!({ entries: [] }, ctx);
+    expect(pruned.entries).toEqual([{ type: "context_edit", targetId: "s1", replacement: null }]);
+    // And only once per compaction.
+    expect(await on.agent_before_settle!({ entries: [] }, ctx)).toBeUndefined();
   });
 });
 

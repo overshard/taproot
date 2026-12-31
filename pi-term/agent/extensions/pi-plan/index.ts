@@ -88,6 +88,7 @@ export default function piPlanExtension(pi: ExtensionAPI): void {
 	let activeSlug: string | null = huntSlug;
 	let lastInjectedHash: string | null = null;
 	let huntAllowedAnyway = false;
+	let pruneAfterCompact = false;
 	const shutdown = new AbortController();
 
 	function setActive(slug: string | null): void {
@@ -164,13 +165,19 @@ export default function piPlanExtension(pi: ExtensionAPI): void {
 	// The summary may have dropped the plan, and a long run can compact halfway.
 	pi.on("session_compact", async () => {
 		lastInjectedHash = null;
+		pruneAfterCompact = true;
 		const message = await snapshotMessage();
 		if (message) pi.sendMessage(message, { triggerTurn: false });
 	});
 
-	// Prune stale snapshot copies: keep only the latest in model context
-	// (recitation at end of context, cache-friendly).
+	// Stale snapshot copies are only pruned right after a compaction, when the
+	// prompt cache is gone anyway. context_edit rewrites the context near its
+	// start, so pruning at any other settle makes the next message reread the
+	// whole chat (2026-12-31: 98,950 tokens, 74 seconds). Older snapshots stay
+	// in context meanwhile; each new snapshot says it replaces them.
 	pi.on("agent_before_settle", async (event, ctx) => {
+		if (!pruneAfterCompact) return;
+		pruneAfterCompact = false;
 		const branch = ctx.sessionManager.getBranch() as EntryLike[];
 		const snapshots = branch.filter(
 			(e) => e.type === "custom_message" && e.customType === SNAPSHOT_CUSTOM_TYPE && e.id,
