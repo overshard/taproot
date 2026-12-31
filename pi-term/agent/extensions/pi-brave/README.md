@@ -28,7 +28,7 @@ One `browser` tool:
   local AI model, DevTools AI, default-browser checks, and Tor.
 - **The browser itself** is taproot's `claude-term/browser`, installed by
   `pi-term/setup.sh` to `/usr/local/lib/pi-term/browser`. The extension runs its
-  `browser start` before every call, and it stops after 10 minutes without use.
+  `browser start` before every call, and it stops after 5 minutes without use.
   `~/.cache/pi-browser/log` says why it won't start.
 
 ## Profile

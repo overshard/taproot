@@ -7,7 +7,7 @@ viewer_port=8600
 page_port=8601
 devtools_port=9333
 # Minutes without use before it stops.
-idle=30
+idle=5
 state=$HOME/.cache/claude-browser
 # In .config and not .local/share, since wsl-backup skips that and this has logins.
 profile=$HOME/.config/claude-browser

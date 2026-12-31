@@ -86,7 +86,7 @@ from the backup, and it's worth keeping in a Bitwarden secure note too. Don't pu
 ## pi's browser
 
 pi has its own Brave, separate from Claude's, and it goes through Mullvad like the
-rest of pi. It starts when pi uses the web and stops after 10 minutes without use, or
+rest of pi. It starts when pi uses the web and stops after 5 minutes without use, or
 with `stop-pi`.
 
 Open <http://localhost:8501> in a Windows browser to watch it, sign in to something or
