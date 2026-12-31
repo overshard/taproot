@@ -98,10 +98,70 @@ try ok 'pi-term diff'
 try ok 'pi-term backup'
 try ok 'grep -rn powershell.exe ~/taproot'
 
+
+# Jellyfin's ffprobe only reads, unless it's given an address or a file to write.
+probe='/mnt/c/Program Files/Jellyfin/Server/ffprobe.exe'
+try ok "\"$probe\" -v error -of json \"D:\\Media\\a b.mkv\" </dev/null"
+try ok "f=\"/mnt/d/Media/a b.mkv\"; wslpath -w \"\$f\"; \"$probe\" -v error \"\$(wslpath -w \"\$f\")\""
+try ok "P=\"$probe\"
+f='D:\\Media\\a b.mkv'
+\"\$P\" -v error -of json \"\$f\" | head -c 600"
+try ok '/mnt/c/Program\ Files/Jellyfin/Server/ffprobe.exe x.mkv'
+try ask "\"$probe\" https://example.com/a.mkv"
+try ask "u=https://example.com/a.mkv; \"$probe\" \"\$u\""
+try ask "\"$probe\" -o /tmp/x a.mkv"
+try ask '/mnt/c/other/ffprobe.exe x.mkv'
+try ask '"/mnt/c/Program Files/Jellyfin/Server/ffmpeg.exe" -i a b'
+try ask 'p="/mnt/c/Program Files/App/app.exe"; "$p" --run'
+
+# A path in a variable or in a message isn't a change.
+try ok 'f="/mnt/d/a b.mkv"; ls -la "$f"'
+try ok 'f=/mnt/d/x; cat "$f" | wc -l'
+try ok 'claude-vps -p "remember to shrink /mnt/d/Media/x.mkv later"'
+try ok 'cd ~; timeout 580 claude-vps -p "Record this:
+1. rm nothing in \"/mnt/d/Media/x y.mkv\"
+2. done"'
+try ask 'f="/mnt/d/a b.mkv"; rm "$f"'
+try ask 'X="a b" rm /mnt/d/x'
+try ask 'claude-vps -p hi > /mnt/d/x'
+
+# Scripts are read before they run.
+s=$(mktemp -d)
+printf 'import os\nos.remove("/mnt/d/x")\n' > "$s/drive.py"
+printf '#!/bin/sh\npowershell.exe -c date\n' > "$s/win.sh"
+printf '#!/bin/sh\n# not /mnt/d and not cmd.exe\nls ~\n' > "$s/fine.sh"
+printf '#!/bin/sh\ncat /mnt/d/x\n' > "$s/a b.sh"
+chmod +x "$s"/*.sh
+try ask "python3 $s/drive.py"
+try ask "time nice python3 -I $s/drive.py && echo ok"
+try ask "T=$s; python3 -I \$T/drive.py"
+try ask "T=\"$s\"; cd ~; python3 \"\${T}/drive.py\""
+try ask "cd $s && python3 drive.py"
+try ask "uv run $s/drive.py"
+try ask "$s/win.sh"
+try ask "sh $s/win.sh"
+try ask ". $s/win.sh"
+try ask "\"$s/a b.sh\""
+try ask "cd $s; ./win.sh"
+try ok "$s/fine.sh"
+try ok "sh $s/fine.sh"
+try ok "cat $s/drive.py; grep -n mnt $s/win.sh"
+try ok "python3 $s/missing.py"
+in=$s
+try ask './win.sh'
+try ask 'python3 drive.py'
+try ok './fine.sh'
+in=/home/claude
+try ask "$PWD/../../jellyfin/shrink.sh"
+try ok "$PWD/../setup.sh --check"
+
 # Logins of programs on Windows.
 try ask 'cp "/mnt/c/Users/me/AppData/Local/BraveSoftware/Brave-Browser/User Data/Default/Cookies" ~/'
 try ask 'ls /mnt/c/Users/me/.ssh'
 try ok 'ls /mnt/c/Users/me/AppData/Local/Temp'
+try ask 'H="/mnt/c/Users/me"; cat "$H/AppData/Roaming/Mozilla/Firefox/x"'
+try ask 'H=/mnt/c/Users/me; cp "${H}/.ssh/config" ~/'
+try ok 'T="/mnt/c/Users/me/AppData/Local/Temp"; ls "$T"'
 
 # The VPS.
 try ok 'ssh vps uptime'

@@ -62,7 +62,8 @@ To look in its home, use `sudo -iu claude`.
 On the desktop Claude stops and asks before it:
 
 - Changes anything on C:, D: or another Windows drive.
-- Runs a Windows program.
+- Runs a Windows program, apart from Jellyfin's `ffprobe` on local files.
+- Runs a script that names a Windows drive or program.
 - Reads the logins of a program on Windows, like a browser's.
 - Uses the VPS to reach the web, since that goes around Mullvad.
 
