@@ -6,6 +6,17 @@
 # Ctrl+b d leaves them running, and stop-pi stops them.
 
 if ! systemctl is-active -q pi-session; then
+    # Right after the distro opens, Mullvad can still be on its way up.
+    timeout 30 systemctl is-system-running --wait >/dev/null 2>&1
+
+    # pi is allowed to edit its own extensions, so that alone is only a note.
+    drift=$(~/taproot/pi-term/setup.sh --check 2>&1)
+    [ -z "$drift" ] || echo "$drift"
+    if echo "$drift" | grep -v 'pi changed some, so they were left alone' | grep -q .; then
+        printf 'Something above has drifted. Press Enter to start anyway, or Ctrl+C: '
+        read -r _
+    fi
+
     # The one check that matters most: nothing starts if pi could reach the VPS.
     sudo -n systemctl restart pi-firewall
     if ! sudo -n nft list table inet pi_term 2>/dev/null | grep -q 'skuid 1500 oifname' ||

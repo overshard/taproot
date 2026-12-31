@@ -11,7 +11,7 @@ In `pi-term`, logged in as `isaac`:
 
 | Command | What it does |
 |---|---|
-| `start-pi` | Starts Strata and pi, or goes back to them. `Ctrl+b 0` is Strata and `Ctrl+b 1` is pi. `Ctrl+b d` leaves them running while a pi-term window is open |
+| `start-pi` | Checks for drift, then starts Strata and pi, or goes back to them. `Ctrl+b 0` is Strata and `Ctrl+b 1` is pi. `Ctrl+b d` leaves them running while a pi-term window is open |
 | `stop-pi` | Stops them and frees the graphics card and RAM. Do this before gaming |
 | `~/taproot/pi-term/setup.sh --check` | See if anything has drifted |
 | `~/taproot/pi-term/setup.sh` | Fix whatever has drifted |
@@ -166,6 +166,8 @@ since the tuning is for this version. For a new one, change every `strata/` line
 
 ## If something's off
 
+- `start-pi` says something has drifted: run `setup.sh`. If it's only that pi changed
+  its own files, it starts anyway, and `pi-term diff` in claude-term shows them.
 - `start-pi` says the firewall isn't working: run `setup.sh`.
 - pi has no internet: `sudo systemctl restart pi-vpn`, and `sudo wg show wg-pi` says
   if Mullvad answered. If it didn't, pick another server.
