@@ -1,6 +1,7 @@
-# The external drive E:, the one Windows drive pi can use. Jellyfin plays Movies
-# and Shows from it. The other Windows drives stay off, from wsl.conf. pi can change
-# and delete everything in here, but nothing in it can run.
+# The external drive E:, the one whole Windows drive pi can use. Jellyfin plays
+# Movies and Shows from it. The others stay off, from wsl.conf, apart from
+# D:\Incoming in srv-incoming.mount. pi can change and delete everything in here,
+# but nothing in it can run.
 [Unit]
 Description=The media folder shared with Windows
 Before=pi-session.service

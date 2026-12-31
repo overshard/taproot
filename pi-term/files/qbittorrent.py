@@ -16,6 +16,9 @@ WANTED = {
         r"Session\LSDEnabled": "false",
         # Jellyfin doesn't watch this one, so half a file never shows on a TV.
         r"Session\DefaultSavePath": "/srv/media/Incoming",
+        # Unfinished ones stay on D:, an SSD, and move over in one go when done.
+        r"Session\TempPathEnabled": "true",
+        r"Session\TempPath": "/srv/incoming",
         r"Session\GlobalMaxRatio": "0",
         r"Session\ShareLimitAction": "Stop",
     },

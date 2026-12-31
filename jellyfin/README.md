@@ -25,9 +25,10 @@ E:\Shows\Some Show (2026)\Season 01\Some Show S01E01.mkv
 ```
 
 `Audiobooks` are for the phone and Jellyfin doesn't show them. `Incoming` is for
-anything unfinished, since Jellyfin would pick up half a file in the other two. pi
-adds things too, from `/srv/media` in `pi-term`, and `E:\README.md` has the
-rules it follows.
+finished downloads that still need sorting, since Jellyfin would pick up half a
+file in the other two. pi adds things too, from `/srv/media` in `pi-term`, and
+`E:\README.md` has the rules it follows. Unfinished downloads and the lists of
+what's wanted and done are in `D:\Incoming`, since D: is an SSD.
 
 New files show up on their own after a minute or so. Subtitles go next to the
 video with the same name, like `Some Movie (2026).en.srt`.

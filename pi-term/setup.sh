@@ -191,7 +191,7 @@ fix 'sudo -n systemctl enable -q pi-firewall && sudo -n systemctl restart pi-fir
 or_stop
 
 
-# The one Windows drive pi can use, see the unit. jellyfin/setup.sh looks after it.
+# The one whole Windows drive pi can use, see the unit. jellyfin/setup.sh looks after it.
 step "srv-media.mount is in place"
 check 'cmp pi-term/files/srv-media.mount /etc/systemd/system/srv-media.mount'
 fix 'root_file 644 pi-term/files/srv-media.mount /etc/systemd/system/srv-media.mount &&
@@ -201,7 +201,17 @@ step "E: is at /srv/media and mounts at boot"
 check 'systemctl is-enabled srv-media.mount && findmnt -no FSROOT,OPTIONS /srv/media | grep "path=E:" && as_pi "[ -w /srv/media ]"'
 fix 'sudo -n systemctl enable -q srv-media.mount && sudo -n systemctl restart srv-media.mount'
 
-step "qBittorrent only uses Mullvad and saves to /srv/media/Incoming"
+# The one folder on D: pi can use, see the unit. It has to exist in Windows first.
+step "srv-incoming.mount is in place"
+check 'cmp pi-term/files/srv-incoming.mount /etc/systemd/system/srv-incoming.mount'
+fix 'root_file 644 pi-term/files/srv-incoming.mount /etc/systemd/system/srv-incoming.mount &&
+     sudo -n systemctl daemon-reload && sudo -n systemctl try-restart srv-incoming.mount'
+
+step "D:\\\\Incoming is at /srv/incoming and mounts at boot"
+check 'systemctl is-enabled srv-incoming.mount && findmnt -no FSROOT,OPTIONS /srv/incoming | grep "path=D:.Incoming;" && as_pi "[ -w /srv/incoming ]"'
+fix 'sudo -n systemctl enable -q srv-incoming.mount && sudo -n systemctl restart srv-incoming.mount'
+
+step "qBittorrent only uses Mullvad, downloads to /srv/incoming and finishes in /srv/media/Incoming"
 check 'as_pi "python3 - --check" < pi-term/files/qbittorrent.py'
 fix 'as_pi "python3 -" < pi-term/files/qbittorrent.py'
 

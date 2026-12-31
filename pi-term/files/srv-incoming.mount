@@ -1,0 +1,15 @@
+# D:\Incoming, where pi's qBittorrent keeps what it hasn't finished. D: is an SSD,
+# and a lot of torrents writing at once stalled the external drive. It's the one
+# folder on D: pi can use, and like /srv/media nothing in it can run.
+[Unit]
+Description=The unfinished downloads folder on D:
+Before=pi-session.service
+
+[Mount]
+What=D:\Incoming
+Where=/srv/incoming
+Type=drvfs
+Options=uid=1500,gid=1500,umask=002,nosuid,nodev,noexec
+
+[Install]
+WantedBy=multi-user.target

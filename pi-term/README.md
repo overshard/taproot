@@ -39,10 +39,11 @@ the model is loaded.
 AI and has none of that:
 
 - No `sudo`, and it can't open `/home/isaac`.
-- No Windows drives or Windows programs, for the whole distro. The one folder it
-  gets is `E:`, at `/srv/media`, which [jellyfin](../jellyfin/README.md)
-  plays from. pi can change and delete anything in there, so nothing in it should
-  be the only copy.
+- No Windows drives or Windows programs, for the whole distro, apart from two.
+  `E:` is at `/srv/media`, which [jellyfin](../jellyfin/README.md) plays from, and
+  `D:\Incoming` is at `/srv/incoming` for unfinished downloads and pi's lists of
+  what's wanted and done. pi can change and delete anything in them, so nothing
+  in there should be the only copy.
 - The VPS, the home network and Windows are blocked for it. The rest of the
   internet only works through Mullvad. The rules go by its user ID, 1500, since
   WSL distros share one network.
@@ -65,9 +66,12 @@ gets IPv4, and it can't turn any of this off without `sudo`.
 The Mullvad app can't do this. It takes over the network every distro shares, so
 don't install it here.
 
-qBittorrent is tied to the tunnel too. pi starts it with `qbittorrent-nox`, it saves
-to `/srv/media/Incoming`, and its page is at `http://127.0.0.1:8080` on the desktop
-only. `setup.sh` keeps those settings and leaves the rest to pi.
+qBittorrent is tied to the tunnel too. pi starts it with `qbittorrent-nox`, and its
+page is at `http://127.0.0.1:8080` on the desktop only. It downloads to
+`/srv/incoming` on the SSD and moves each torrent to `/srv/media/Incoming` when
+it's done, since many at once stall the external drive. A torrent added before
+that setting keeps its old folder. `setup.sh` keeps those settings and leaves the
+rest to pi.
 
 To set it up or change servers:
 
