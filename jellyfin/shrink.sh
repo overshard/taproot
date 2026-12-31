@@ -2,14 +2,14 @@
 #
 # shrink.sh
 #
-# Makes smaller x265 copies of the big H.264 videos in D:\Media, on the
+# Makes smaller x265 copies of the big H.264 videos on E:, on the
 # desktop's graphics card. Run it from claude-term on the desktop.
 #
 #   jellyfin/shrink.sh                       list what's worth shrinking
 #   jellyfin/shrink.sh [--cq N] [--replace] FILE...   make smaller copies of these
 #   jellyfin/shrink.sh [--cq N] [--replace] --all     same for the whole list
 #
-# Copies go in D:\Media\Incoming\shrink. With --replace each one is checked and
+# Copies go in E:\Incoming\shrink. With --replace each one is checked and
 # then takes its original's place, which deletes the original for good.
 # A lower --cq looks better and makes a bigger file.
 
@@ -17,10 +17,10 @@ set -u
 
 cq=25
 heavy=5000      # kbps, anything lighter isn't worth the quality it would lose
-spare=10000000000   # bytes to always leave free on D:
+spare=10000000000   # bytes to always leave free on E:
 vram=1000       # MiB free, one conversion takes about 750
 
-media=/mnt/d/Media
+media=/mnt/e
 out=$media/Incoming/shrink
 bin="/mnt/c/Program Files/Jellyfin/Server"
 
@@ -40,7 +40,7 @@ case ${1:-} in
     --all) [ $# = 1 ] || usage ;;
     -*) usage ;;
 esac
-[ -x "$bin/ffmpeg.exe" ] && [ -d $media ] || { echo "shrink: this only works in claude-term on the desktop" >&2; exit 1; }
+[ -x "$bin/ffmpeg.exe" ] && [ -d $media/Movies ] || { echo "shrink: this only works in claude-term on the desktop" >&2; exit 1; }
 
 probe() { file=$1; shift; "$bin/ffprobe.exe" -v error "$@" "$(wslpath -w "$file")" < /dev/null 2> /dev/null | tr -d '\r'; }
 video() { probe "$1" -select_streams v:0 -show_entries "stream=$2" -of default=nw=1:nk=1 | head -1; }
@@ -144,7 +144,7 @@ for file; do
     free=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | tr -d '\r')
     [ "${free:-0}" -ge $vram ] || { fail "only ${free:-0} MiB of graphics memory is free, run stop-pi in pi-term first"; exit 1; }
     size=$(stat -c %s "$file")
-    [ "$(df --output=avail -B1 $media | tail -1)" -gt $((size + spare)) ] || { fail "not enough room on D:"; continue; }
+    [ "$(df --output=avail -B1 $media | tail -1)" -gt $((size + spare)) ] || { fail "not enough room on E:"; continue; }
 
     # mkv can't hold mp4's own subtitle format.
     subs=copy

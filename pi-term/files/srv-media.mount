@@ -1,12 +1,12 @@
-# D:\Media, the one Windows folder pi can use. Jellyfin plays Movies and Shows
-# from it. The rest of the Windows drives stay off, from wsl.conf. pi can change
+# The external drive E:, the one Windows drive pi can use. Jellyfin plays Movies
+# and Shows from it. The other Windows drives stay off, from wsl.conf. pi can change
 # and delete everything in here, but nothing in it can run.
 [Unit]
 Description=The media folder shared with Windows
 Before=pi-session.service
 
 [Mount]
-What=D:\Media
+What=E:
 Where=/srv/media
 Type=drvfs
 Options=uid=1500,gid=1500,umask=002,nosuid,nodev,noexec

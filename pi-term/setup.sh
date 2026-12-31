@@ -191,14 +191,14 @@ fix 'sudo -n systemctl enable -q pi-firewall && sudo -n systemctl restart pi-fir
 or_stop
 
 
-# The one Windows folder pi can use, see the unit. jellyfin/setup.sh makes it.
+# The one Windows drive pi can use, see the unit. jellyfin/setup.sh looks after it.
 step "srv-media.mount is in place"
 check 'cmp pi-term/files/srv-media.mount /etc/systemd/system/srv-media.mount'
 fix 'root_file 644 pi-term/files/srv-media.mount /etc/systemd/system/srv-media.mount &&
      sudo -n systemctl daemon-reload && sudo -n systemctl try-restart srv-media.mount'
 
-step "D:\\\\Media is at /srv/media and mounts at boot"
-check 'systemctl is-enabled srv-media.mount && findmnt -no FSROOT,OPTIONS /srv/media | grep "path=D:.Media;" && as_pi "[ -w /srv/media ]"'
+step "E: is at /srv/media and mounts at boot"
+check 'systemctl is-enabled srv-media.mount && findmnt -no FSROOT,OPTIONS /srv/media | grep "path=E:" && as_pi "[ -w /srv/media ]"'
 fix 'sudo -n systemctl enable -q srv-media.mount && sudo -n systemctl restart srv-media.mount'
 
 step "qBittorrent only uses Mullvad and saves to /srv/media/Incoming"

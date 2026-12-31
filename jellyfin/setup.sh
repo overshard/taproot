@@ -2,7 +2,7 @@
 #
 # setup.sh
 #
-# Sets up Jellyfin on the desktop's Windows, for the TVs to play D:\Media from.
+# Sets up Jellyfin on the desktop's Windows, for the TVs to play the media on E: from.
 # Run it from claude-term on the desktop.
 #
 #   jellyfin/setup.sh            fix whatever has drifted
@@ -23,7 +23,7 @@ esac
 
 here=$(dirname "$(readlink -f "$0")")
 powershell=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
-[ -x $powershell ] && [ -d /mnt/d ] || { echo "jellyfin: this only works in claude-term on the desktop" >&2; exit 1; }
+[ -x $powershell ] && [ -d /mnt/c ] || { echo "jellyfin: this only works in claude-term on the desktop" >&2; exit 1; }
 
 # Windows programs complain about starting in a WSL folder.
 cd /mnt/c || exit 1
@@ -31,7 +31,7 @@ temp=$($powershell -NoProfile -Command '[IO.Path]::GetTempPath()' | tr -d '\r')
 work=$(mktemp -d "$(wslpath -u "$temp")/jellyfin-setup.XXXXXX") || exit 1
 trap 'rm -rf "${work:?}"' EXIT
 trap 'exit 1' INT TERM HUP
-cp "$here/setup.ps1" "$here/first-run.ps1" "$work/"
+cp "$here/setup.ps1" "$here/first-run.ps1" "$here/move-libraries.ps1" "$work/"
 script=$(wslpath -w "$work/setup.ps1")
 
 if [ $mode = check ]; then

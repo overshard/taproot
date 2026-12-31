@@ -40,7 +40,7 @@ AI and has none of that:
 
 - No `sudo`, and it can't open `/home/isaac`.
 - No Windows drives or Windows programs, for the whole distro. The one folder it
-  gets is `D:\Media`, at `/srv/media`, which [jellyfin](../jellyfin/README.md)
+  gets is `E:`, at `/srv/media`, which [jellyfin](../jellyfin/README.md)
   plays from. pi can change and delete anything in there, so nothing in it should
   be the only copy.
 - The VPS, the home network and Windows are blocked for it. The rest of the

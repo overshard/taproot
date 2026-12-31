@@ -1,6 +1,6 @@
 # jellyfin
 
-Jellyfin on the desktop, so the Roku and Google TVs can play what's in `D:\Media`.
+Jellyfin on the desktop, so the Roku and Google TVs can play what's in `E:\`.
 It runs on Windows and not in WSL, since the TVs can't reach into WSL without a
 port forward and WSL stops a distro when its last window closes.
 
@@ -20,13 +20,13 @@ login the TVs will use.
 ## Adding things to watch
 
 ```
-D:\Media\Movies\Some Movie (2026)\Some Movie (2026).mkv
-D:\Media\Shows\Some Show (2026)\Season 01\Some Show S01E01.mkv
+E:\Movies\Some Movie (2026)\Some Movie (2026).mkv
+E:\Shows\Some Show (2026)\Season 01\Some Show S01E01.mkv
 ```
 
 `Audiobooks` are for the phone and Jellyfin doesn't show them. `Incoming` is for
 anything unfinished, since Jellyfin would pick up half a file in the other two. pi
-adds things too, from `/srv/media` in `pi-term`, and `D:\Media\README.md` has the
+adds things too, from `/srv/media` in `pi-term`, and `E:\README.md` has the
 rules it follows.
 
 New files show up on their own after a minute or so. Subtitles go next to the
@@ -44,12 +44,12 @@ some film grain, so it leaves alone anything that's already x265 or HDR.
 
 ```
 ~/taproot/jellyfin/shrink.sh                      list what's worth shrinking
-~/taproot/jellyfin/shrink.sh "/mnt/d/Media/..."   make a smaller copy of these
+~/taproot/jellyfin/shrink.sh "/mnt/e/..."         make a smaller copy of these
 ~/taproot/jellyfin/shrink.sh --all                same for the whole list, while there's room
 ~/taproot/jellyfin/shrink.sh --replace --all      same, and delete each original once its copy checks out
 ```
 
-Copies go in `D:\Media\Incoming\shrink`. With `--replace` each copy has to play all
+Copies go in `E:\Incoming\shrink`. With `--replace` each copy has to play all
 the way through, have the same tracks and look like the original in four places,
 and then it takes the original's place, which can't be undone. The quality is
 `--cq 25`, and a lower number looks better and makes a bigger file.
@@ -92,7 +92,7 @@ change.
 ## How it's locked down
 
 - It runs as `NetworkService`, which isn't an administrator, and can only read
-  `D:\Media`. Deleting something from a TV won't work.
+  `E:\`. Deleting something from a TV won't work.
 - The firewall only lets the network the desktop is on reach port 8096, and
   Jellyfin's own remote access is off.
 

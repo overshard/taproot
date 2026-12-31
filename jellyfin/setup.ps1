@@ -9,7 +9,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $url = 'http://127.0.0.1:8096'
-$media = 'D:\Media'
+# The external drive, with the folders at the top of it.
+$media = 'E:\'
 $folders = 'Movies', 'Shows', 'Audiobooks', 'Incoming'
 $rule = 'Jellyfin-Home'
 $service = 'JellyfinServer'
@@ -78,7 +79,7 @@ function Remove-Everything {
         if (Get-Service $service -ErrorAction SilentlyContinue) { throw 'the service is still there' }
         Remove-Item $program -Recurse -Force
     }
-    Say "Removed. $media and Jellyfin's own data in $env:ProgramData\Jellyfin are still there."
+    Say "Removed. The media on $media and Jellyfin's own data in $env:ProgramData\Jellyfin are still there."
 }
 
 function Setup {
@@ -89,15 +90,17 @@ function Setup {
     Step "$media has its folders, and Jellyfin can only read it" {
         $acl = Get-Acl $media
         $service = $acl.Access | Where-Object { $_.IdentityReference -eq 'NT AUTHORITY\NETWORK SERVICE' }
-        $wide = $acl.Access | Where-Object { $_.IdentityReference -like '*Authenticated Users' }
-        -not ($folders | Where-Object { -not (Test-Path "$media\$_") }) -and $acl.AreAccessRulesProtected -and
+        $wide = $acl.Access | Where-Object { $_.IdentityReference -match 'Authenticated Users$|^BUILTIN\\Users$|^Everyone$' }
+        -not ($folders | Where-Object { -not (Test-Path (Join-Path $media $_)) }) -and $acl.AreAccessRulesProtected -and
             $service -and -not $wide -and -not ($service.FileSystemRights -band [Security.AccessControl.FileSystemRights]::Write)
     } {
-        New-Item -ItemType Directory $media -Force | Out-Null
-        # D: lets every account write, services too, so this doesn't inherit.
+        if (-not (Test-Path $media)) { throw "$media isn't there, is the drive plugged in?" }
+        # A new drive lets every account write, services too, so those come off.
         icacls $media /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' "${Owner}:(OI)(CI)M" '*S-1-5-20:(OI)(CI)RX'
         if ($LASTEXITCODE) { throw "icacls failed with $LASTEXITCODE" }
-        $folders | ForEach-Object { New-Item -ItemType Directory "$media\$_" -Force }
+        icacls $media /remove:g '*S-1-5-11' '*S-1-5-32-545' '*S-1-1-0'
+        if ($LASTEXITCODE) { throw "icacls failed with $LASTEXITCODE" }
+        $folders | ForEach-Object { New-Item -ItemType Directory (Join-Path $media $_) -Force }
     }
 
     Step 'Jellyfin is installed as a service' { Get-Service $service } {
@@ -122,6 +125,14 @@ function Setup {
         Say "        converting on the graphics card: $(if ($nvenc) { 'on' } else { 'off, the service cannot use it' })"
         & "$PSScriptRoot\first-run.ps1" -Url $url -Media $media -Login $login -Nvenc:$nvenc
     }
+
+    # Only differs after the media has moved to another drive or folder.
+    Step "its libraries are on $media" {
+        -not ('Movies', 'Shows' | Where-Object {
+            $links = @(Get-ChildItem "$env:ProgramData\Jellyfin\Server\root\default\$_\*.mblink")
+            $links.Count -ne 1 -or (Get-Content $links[0].FullName -Raw).Trim() -ne (Join-Path $media $_)
+        })
+    } { & "$PSScriptRoot\move-libraries.ps1" -Url $url -Media $media }
 
     # Last, so nobody else on the network can get to the setup wizard first.
     Step 'only the home network can reach port 8096' {

@@ -2,7 +2,7 @@
 //
 // english.js
 //
-// Finds audio and subtitle tracks that aren't English in D:\Media's movies and
+// Finds audio and subtitle tracks that aren't English in E:'s movies and
 // shows, and takes them out without converting anything. Run it from claude-term
 // on the desktop.
 //
@@ -15,7 +15,7 @@
 
 import { mkdirSync, readdirSync, renameSync, rmSync, statSync, statfsSync } from "node:fs";
 
-const media = "/mnt/d/Media";
+const media = "/mnt/e";
 const work = `${media}/Incoming/english`;
 const bin = "/mnt/c/Program Files/Jellyfin/Server";
 const spare = 5e9;
@@ -112,7 +112,7 @@ for (const file of [...videos(`${media}/Movies`), ...videos(`${media}/Shows`)].s
   const keep = streams.filter((s) => !drop.includes(s) && !(mp4 && s.codec_type === "data"));
   const size = statSync(file).size;
   const disk = statfsSync(media);
-  if (disk.bavail * disk.bsize < size + spare) { console.log(`failed   ${name}: not enough room on D:`); failed++; continue; }
+  if (disk.bavail * disk.bsize < size + spare) { console.log(`failed   ${name}: not enough room on E:`); failed++; continue; }
 
   const copy = `${work}/copy.${name.split(".").pop()}`;
   const first = drop.some((s) => s.codec_type === "audio" && s.disposition?.default) ? ["-disposition:a:0", "default"] : [];
