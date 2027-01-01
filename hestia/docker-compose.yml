@@ -63,6 +63,8 @@ services:
       network: host
     container_name: qbittorrent
     network_mode: host
+    # Mullvad's own DNS, so tracker names don't go through the VPS like the house's do.
+    dns: 10.64.0.1
     restart: unless-stopped
     user: 1000:1000
     cap_drop: [ALL]
