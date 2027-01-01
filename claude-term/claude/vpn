@@ -26,9 +26,11 @@ for v in -4 -6; do
     # What's left when the tunnel is gone.
     ip $v route replace unreachable default metric 1000 table $table
 done
-# The VPS keeps the route everyone else uses.
+# The VPS and hestia keep the route everyone else uses. firewall.nft only lets ssh
+# through to them.
 while ip rule delete priority $((table - 1)) 2>/dev/null; do :; done
 ip rule add priority $((table - 1)) uidrange 1600-1600 to 10.77.0.1 lookup main
+ip rule add priority $((table - 1)) uidrange 1600-1600 to 192.168.7.50 lookup main
 
 ip link add wg-claude type wireguard
 # These lines are for wg-quick, and wg doesn't know them.

@@ -49,6 +49,7 @@ the keys, and has no Claude or vault of its own. `claude` has:
 - Its own Claude login, chats, `~/taproot` and `~/memory`, and a copy of this device's
   ssh key.
 - C:, D: and Windows programs, and ssh to the VPS as `debian`.
+- ssh to hestia, the home server at 192.168.7.50, and nothing else in the house.
 - The internet only through Mullvad. The rules go by its user ID, 1600.
 
 It's there to keep a mistake small and isn't a wall. Windows programs don't go
@@ -90,7 +91,7 @@ Brave updates with `apt`. KasmVNC, the viewer, is pinned in `setup.sh`.
 ## Mullvad
 
 Everything `claude` does goes through `wg-claude`, a plain WireGuard tunnel to
-Mullvad, DNS included, apart from ssh to the VPS over `wg-vps`. When Mullvad is down
+Mullvad, DNS included, apart from ssh to the VPS over `wg-vps` and to hestia. When Mullvad is down
 `claude` has no internet, so Claude stops too. `isaac` and `apt` don't use it.
 
 To set it up or change servers, make a WireGuard configuration for Linux on
