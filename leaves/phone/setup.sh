@@ -12,7 +12,7 @@ check_only=
 [ "${1:-}" = --check ] && check_only=1
 
 cd "$(dirname "$0")/../.." || exit 1
-. leaves/steps.sh
+. shared/steps.sh
 
 
 # ============================================================================

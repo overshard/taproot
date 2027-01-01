@@ -20,7 +20,7 @@ check_only=
     { echo "This only runs inside the pi-term container. Run ~/taproot/leaves/setup.sh in Debian." >&2; exit 1; }
 
 cd "$(dirname "$0")/../.." || exit 1
-. leaves/steps.sh
+. shared/steps.sh
 
 # Runs a command as pi, in its home. Everything in /home/pi is read and written
 # this way and never as root, so a link pi made can't lead it anywhere.

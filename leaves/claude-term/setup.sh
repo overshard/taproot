@@ -13,7 +13,7 @@ check_only=
 
 cd "$(dirname "$0")/../.." || exit 1
 repo=$PWD
-. leaves/steps.sh
+. shared/steps.sh
 
 
 # ============================================================================

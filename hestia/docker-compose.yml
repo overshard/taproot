@@ -1,0 +1,36 @@
+# Everything hestia runs. hestia/setup.sh starts it.
+#
+# They all use hestia's own network, so nftables.conf is the one place that says who
+# gets in, and what they send out goes the same way as the rest of hestia. To update
+# one, change its version here and run setup.sh.
+name: hestia
+
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:12.4
+    container_name: jellyfin
+    network_mode: host
+    restart: unless-stopped
+    # isaac, who owns the media. It can only read it.
+    user: 1000:1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges=true]
+    environment:
+      TZ: America/New_York
+      # What it tells an app that's looking for a server on the home network.
+      JELLYFIN_PublishedServerUrl: http://192.168.7.50:8096
+      LD_LIBRARY_PATH: /usr/lib/nvidia
+    # The graphics card, with the driver's own files so they always match it.
+    devices: [/dev/nvidia0, /dev/nvidiactl, /dev/nvidia-uvm]
+    volumes:
+      - jellyfin:/config
+      - jellyfin-cache:/cache
+      # rslave so a drive that's mounted later shows up too.
+      - /mnt:/mnt:ro,rslave
+      - /usr/lib/x86_64-linux-gnu/nvidia/current:/usr/lib/nvidia:ro
+
+volumes:
+  jellyfin:
+    name: jellyfin
+  jellyfin-cache:
+    name: jellyfin-cache

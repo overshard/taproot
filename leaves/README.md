@@ -75,7 +75,7 @@ on Debian, and the VPS and hestia logins have `sudo`.
 
 ## What's in here
 
-- `setup.sh` works out which device it's on, and `steps.sh` is the words it's written in.
+- `setup.sh` works out which device it's on. `../shared` has the words it's written in.
 - `claude-term/` and `pi-term/` each have a `Dockerfile` for the programs, a
   `docker-compose.yml` for what the container can reach, a `setup.sh` for what's in its
   home, and the command of the same name.

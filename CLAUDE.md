@@ -36,7 +36,7 @@ There's no browser in the container. `browser` in `containers/claude/scripts` dr
 
 ## leaves
 
-My desktop, laptop and phone. `leaves/setup.sh` sets up whichever one it's on: claude-term and pi-term as containers on the desktop, claude-term as one on the laptop, and claude-term straight in the terminal on the phone. On Windows they run in one plain Debian in WSL with Docker, and Windows has the WireGuard tunnels. Each container's folder has its `Dockerfile`, `docker-compose.yml`, the command of the same name, and a `setup.sh` for its home that `leaves/setup.sh` runs in it. `leaves/steps.sh` is the words they all use.
+My desktop, laptop and phone. `leaves/setup.sh` sets up whichever one it's on: claude-term and pi-term as containers on the desktop, claude-term as one on the laptop, and claude-term straight in the terminal on the phone. On Windows they run in one plain Debian in WSL with Docker, and Windows has the WireGuard tunnels. Each container's folder has its `Dockerfile`, `docker-compose.yml`, the command of the same name, and a `setup.sh` for its home that `leaves/setup.sh` runs in it. `shared/` has the words every `setup.sh` is written in, and installs Docker.
 
 - Programs go in the `Dockerfile`. Settings, scripts and dotfiles go through `setup.sh` into the home volume, so they don't need a build.
 - `leaves/phone` is what only the phone needs, its packages, WireGuard and keys.
