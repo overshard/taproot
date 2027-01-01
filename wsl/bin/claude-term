@@ -1,0 +1,14 @@
+#!/bin/sh
+#
+# claude-term
+#
+# Claude in its container. Ctrl+b d leaves it running, and Ctrl+b c opens a shell.
+#
+#   claude-term          open it, or go back to it
+#   claude-term stop     stop it
+
+case ${1:-} in
+"") exec docker exec -it claude-term tmux new-session -A -s claude -n claude 'claude; exec bash -l' ;;
+stop) docker exec claude-term tmux kill-server && echo "Stopped." ;;
+*) sed -n 's/^#   //p' "$0" >&2; exit 2 ;;
+esac

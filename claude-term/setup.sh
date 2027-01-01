@@ -135,9 +135,10 @@ if [ "$platform" != other ]; then
     fix 'sudo -n apt-get purge -y -q $(kernels)'
 fi
 
-# To add a package to every device, add it to this list. "ii" is how dpkg marks
+# To add a package to every device, add it to the packages file, which the container
+# is built from too. The ones here are for the system. "ii" is how dpkg marks
 # one that's fully installed.
-for package in ca-certificates curl git jq kmod neovim nftables openssh-client tmux unzip wireguard-tools; do
+for package in $(cat claude-term/packages) kmod nftables wireguard-tools; do
     step "$package is installed"
     check 'dpkg-query -W -f="\${db:Status-Abbrev}" $package | grep "^ii"'
     fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'

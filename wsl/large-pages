@@ -1,0 +1,11 @@
+#!/bin/sh
+#
+# large-pages
+#
+# Sets how many 2MB pages the kernel keeps aside. The model's experts sit in 8330 of
+# them, 16.27GB, and without them it runs at about 60% speed. Every WSL distro shares
+# the kernel, so pi-term gives them back with 0 when it stops.
+
+sudo -n sh -c "sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; echo $1 > /proc/sys/vm/nr_hugepages"
+pages=$(cat /proc/sys/vm/nr_hugepages)
+[ "$pages" -ge "$1" ] || { echo "Only $pages of $1 large pages were free, so the model will be slow."; sleep 5; }

@@ -1,0 +1,39 @@
+#!/bin/sh
+#
+# pi-term
+#
+# pi and its local model in their container. Ctrl+b d leaves them running, and Ctrl+b c
+# opens a shell. Close GPU apps first, and stop it before gaming.
+#
+#   pi-term          open it, or go back to it
+#   pi-term stop     stop it
+
+pi() { docker exec pi-term "$@"; }
+tmux="tmux -S /tmp/pi-session"
+pages=$(dirname "$(readlink -f "$0")")/../large-pages
+
+# Nothing starts if pi could reach the VPS, hestia or the home network.
+locked_in() {
+    sudo -n nft list chain inet containers forward 2>/dev/null | grep -q '@private .*reject' || return 1
+    for at in 10.77.0.1/22 10.77.0.6/22 192.168.7.50/22 192.168.7.1/80; do
+        ! pi timeout 2 bash -c "</dev/tcp/$at" 2>/dev/null || return 1
+    done
+}
+
+case ${1:-} in
+"")
+    if ! pi $tmux has-session -t pi 2>/dev/null; then
+        locked_in || { echo "The firewall isn't keeping pi on the internet only, so nothing was started. Run wsl/setup.sh" >&2; exit 1; }
+        echo "Starting the model and pi..."
+        "$pages" 8330
+        pi /opt/taproot/pi-term/container-session || exit 1
+    fi
+    exec docker exec -it pi-term $tmux attach -t pi ;;
+stop)
+    pi /usr/local/lib/pi-term/browser/browser stop
+    pi strata launch --stop --preset qwen4-heretic
+    pi $tmux kill-server 2>/dev/null
+    "$pages" 0
+    echo "Stopped." ;;
+*) sed -n 's/^#   //p' "$0" >&2; exit 2 ;;
+esac

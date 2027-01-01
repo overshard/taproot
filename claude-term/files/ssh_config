@@ -7,3 +7,12 @@ Host vps
   # Trusts the VPS's host key the first time, which is safe through the tunnel,
   # and refuses if it ever changes.
   StrictHostKeyChecking accept-new
+
+# The server at home, over wg0 so it's the same from anywhere.
+Host hestia
+  HostName 10.77.0.6
+  User isaac
+  IdentityFile ~/.ssh/id_ed25519
+  ConnectTimeout 8
+  ServerAliveInterval 60
+  StrictHostKeyChecking accept-new

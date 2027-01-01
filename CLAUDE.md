@@ -45,6 +45,10 @@ Desktop WSL, laptop WSL and the phone each have a claude-term, a thin client of 
 - `claude-term/claude/ask-first` decides what Claude asks about before it does it. Run `ask-first.test` after a change and add a line to it for every new case.
 - `claude-term/browser` is the `claude` user's Brave. Only `page.js` faces Windows, so any change to it has to keep refusing another site's Host and Origin. It shares `containers/claude/scripts/browser.js` with the VPS, and `pi-term` installs the same scripts for pi with `pi-term/files/browser-settings`. After a change test both.
 
+## wsl
+
+The Debian distro that replaces the two separate ones, with claude-term and pi-term as containers. `wsl/README.md` says how. `claude-term/home.sh` is shared with the phone, and `pi-term/home.sh` runs as root inside its container and does everything in `/home/pi` as pi. After a change to `firewall.nft` test from inside both containers.
+
 ## pi-term
 
 The desktop's WSL distro for local AI, set up by `pi-term/setup.sh` and looked after from `claude-term` with `pi-term/pi-term`. `pi-term/README.md` explains the two users, the firewall and the backups.

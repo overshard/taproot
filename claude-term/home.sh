@@ -24,6 +24,11 @@ repo=$PWD
 desktop=
 [ -x /usr/lib/wsl/lib/nvidia-smi ] && desktop=1
 
+# As a container, claude-term only has what it needs to help with this computer and
+# reach the others. The browser, bun and uv are for the Claude on the server.
+container=
+[ -f /.dockerenv ] && container=1
+
 # Empty for whoever doesn't run Claude, which is isaac on the desktop.
 runs_claude=1
 [ -n "$desktop" ] && [ "$(id -un)" != claude ] && runs_claude=
@@ -39,6 +44,9 @@ if [ -n "$runs_claude" ]; then
     check 'command -v claude || [ -x ~/.local/bin/claude ]'
     fix 'curl -fsSL https://claude.ai/install.sh | bash'
 
+fi
+
+if [ -n "$runs_claude" ] && [ -z "$container" ]; then
     # For scripts, bun runs JavaScript and uv runs Python. Their own installers put
     # them in ~/.local/bin too, and the settings in front of bash and sh stop them
     # from adding lines to ~/.bashrc. bun's needs unzip and leaves out bunx.
@@ -50,6 +58,27 @@ if [ -n "$runs_claude" ]; then
     step "uv is installed"
     check '[ -x ~/.local/bin/uv ]'
     fix 'curl -fsSL https://astral.sh/uv/install.sh | UV_INSTALL_DIR="$HOME/.local/bin" UV_NO_MODIFY_PATH=1 sh'
+fi
+
+
+# ============================================================================
+# SSH
+#
+# Only for the container. Everywhere else setup.sh does it, next to WireGuard.
+# ============================================================================
+
+if [ -n "$container" ]; then
+    step "there's an ssh key"
+    check '[ -f ~/.ssh/id_ed25519 ]'
+    fix 'mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519 -C "$(hostname)"'
+
+    step "ssh knows the VPS and hestia"
+    check 'cmp claude-term/files/ssh_config ~/.ssh/config'
+    fix 'install -m 600 claude-term/files/ssh_config ~/.ssh/config'
+
+    step "the VPS lets this key in"
+    check 'ssh -o BatchMode=yes vps true'
+    by_hand "Add this to ~/.ssh/authorized_keys there, and on hestia: $(cat ~/.ssh/id_ed25519.pub 2>/dev/null)"
 fi
 
 
@@ -73,7 +102,7 @@ if [ -n "$desktop" ]; then
 fi
 
 # Only the claude user has a browser, and the skills that go with it.
-if [ "$(id -un)" = claude ]; then
+if [ "$(id -un)" = claude ] && [ -z "$container" ]; then
     step "browser is linked into ~/.local/bin"
     check '[ ~/.local/bin/browser -ef claude-term/browser/browser ]'
     fix 'ln -sfn "$repo/claude-term/browser/browser" ~/.local/bin/browser'

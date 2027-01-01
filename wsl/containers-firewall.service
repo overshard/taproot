@@ -1,0 +1,14 @@
+# Loads what claude-term and pi-term can reach, before Docker can start them.
+[Unit]
+Description=What the containers can reach
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/containers-firewall.nft
+ExecReload=/usr/sbin/nft -f /etc/containers-firewall.nft
+
+[Install]
+WantedBy=multi-user.target
+RequiredBy=docker.service

@@ -1,0 +1,46 @@
+# The containers in the Debian WSL distro. The laptop uses this file, and the desktop
+# adds compose.desktop.yml. setup.sh starts them.
+name: wsl
+
+services:
+  claude-term:
+    build:
+      context: ..
+      dockerfile: claude-term/Dockerfile
+    image: claude-term
+    container_name: claude-term
+    hostname: claude-term
+    # It waits here, and the claude-term command opens Claude in it.
+    command: [sleep, infinity]
+    init: true
+    restart: unless-stopped
+    networks: [claude]
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges=true
+      # Docker's default, with the one kind of socket WSL needs to start a Windows
+      # program.
+      - seccomp=../claude-term/seccomp.json
+    environment:
+      # Where WSL listens for Windows programs to run.
+      WSL_INTEROP: /run/WSL/1_interop
+      WSL_DISTRO_NAME: Debian
+    volumes:
+      - claude-home:/home/claude
+      - ..:/opt/taproot:ro
+      - /mnt/c:/mnt/c
+      # These two are how WSL runs a Windows program and turns paths into Windows
+      # ones. Programs run as me on Windows, so ask-first asks before any of them.
+      - /init:/init:ro
+      - /run/WSL:/run/WSL
+
+volumes:
+  claude-home:
+    name: claude-home
+
+networks:
+  # A fixed bridge name, so firewall.nft can name it.
+  claude:
+    name: claude
+    driver_opts:
+      com.docker.network.bridge.name: br-claude

@@ -82,4 +82,5 @@ createServer((socket) => {
 		socket.pause();
 		handle(socket, seen.subarray(0, end).toString("latin1"), seen.subarray(end + 4));
 	});
-}).listen(PORT, "127.0.0.1");
+// Inside a container Docker brings the connection in from outside its localhost.
+}).listen(PORT, process.env.PAGE_LISTEN || "127.0.0.1");
