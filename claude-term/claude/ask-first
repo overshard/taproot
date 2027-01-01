@@ -9,6 +9,7 @@
 #   run a Windows program, apart from Jellyfin's ffprobe on local files
 #   read the logins of a program on Windows
 #   reach the web through the VPS, since that goes around Mullvad
+#   use Docker on this computer, since that's as good as root on it
 #
 # Reading the drives, copying from them and normal work on the VPS don't ask. It also
 # looks inside a script Claude runs, but not at what that script runs in turn. It
@@ -64,6 +65,7 @@ command=$(field .tool_input.command)
 [ -n "$command" ] || exit 0
 
 ! has "$command" "$logins" || ask "reads a Windows program's logins"
+! has "$command" 'docker\.sock' || ask "uses Docker, which is as good as root here"
 
 # One command per line. A separator inside quotes is only text, apart from a $( in
 # double quotes, which starts a command. A heredoc's body is left out.
@@ -142,7 +144,10 @@ inside() {
     [ -f "$1" ] && [ "$(stat -Lc %s "$1")" -lt 1000000 ] || return 0
     text=$(grep -avE '^[[:space:]]*(#|//)' "$1" | grep -aE "$drive|\.exe" | tr -d '\0' | sed -E "s#$ffprobe##g")
     if has "$text" "$drive"; then echo "runs $1, a script that names a Windows drive"
-    elif has "$text" '[A-Za-z0-9_-]\.exe([^A-Za-z0-9_]|$)'; then echo "runs $1, a script that names a Windows program"; fi
+    elif has "$text" '[A-Za-z0-9_-]\.exe([^A-Za-z0-9_]|$)'; then echo "runs $1, a script that names a Windows program"
+    elif grep -avE '^[[:space:]]*(#|//)|ssh ' "$1" | grep -aqE '(^|[[:space:];|&(])docker[[:space:]]|docker\.sock'; then
+        echo "runs $1, a script that uses Docker"
+    fi
 }
 
 here=$(vars='' dir=$cwd; printf '%s\n' "$parts" | while IFS= read -r part; do
@@ -169,6 +174,8 @@ ${part%%=*}=$value"
     # Only lists the distros, or only sets the clipboard.
     wsl.exe) has "$part" '^[^ ]+ +(-l|--list|--status|--version)' || echo "runs a Windows program"; continue ;;
     clip.exe) continue ;;
+    # On the VPS it's inside ssh, which doesn't count.
+    docker | docker-compose | dockerd) echo "uses Docker, which is as good as root here"; continue ;;
     ffprobe.exe)
         whole=$program
         [ -n "$variable" ] || ! has "$part" "^[\"']?$ffprobe" || whole="/mnt/c/Program Files/Jellyfin/Server/ffprobe.exe"

@@ -1,5 +1,5 @@
 # The containers in the Debian WSL distro. The laptop uses this file, and the desktop
-# adds compose.desktop.yml. setup.sh starts them.
+# adds compose.desktop.yml. setup.sh starts them, and writes what's in ${} to .env.
 name: wsl
 
 services:
@@ -27,20 +27,22 @@ services:
       WSL_DISTRO_NAME: Debian
     volumes:
       - claude-home:/home/claude
-      - ..:/opt/taproot:ro
+      - ${TAPROOT}:/opt/taproot:ro
       - /mnt/c:/mnt/c
       # These two are how WSL runs a Windows program and turns paths into Windows
       # ones. Programs run as me on Windows, so ask-first asks before any of them.
       - /init:/init:ro
       - /run/WSL:/run/WSL
+      # As good as root on this Debian, so ask-first asks before every use of it.
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add: ["${DOCKER_GID}"]
 
 volumes:
   claude-home:
     name: claude-home
 
+# One each, so they can't reach each other. Both can reach the internet, my devices on
+# wg0 and the home network, the same as anything on Windows.
 networks:
-  # A fixed bridge name, so firewall.nft can name it.
   claude:
     name: claude
-    driver_opts:
-      com.docker.network.bridge.name: br-claude

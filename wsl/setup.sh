@@ -27,7 +27,7 @@ or_stop() { [ -n "$passed" ] || [ "$failed" = 0 ] || { echo "Stopping here."; ex
 # Puts a file from the repo somewhere only root can write.
 root_file() { sudo -n install -D -m "$1" "$2" "$3"; }
 
-# This changes wsl.conf and the firewall, so it must never run in another distro.
+# This changes wsl.conf, so it must never run in another distro.
 [ "${WSL_DISTRO_NAME:-}" = Debian ] || { echo "This only runs inside the WSL distro named Debian." >&2; exit 1; }
 [ "$(id -un)" != root ] || { echo "Run this as isaac, not root." >&2; exit 1; }
 
@@ -69,38 +69,6 @@ fix 'root_file 644 claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-ke
 
 
 # ============================================================================
-# FIREWALL
-#
-# What the containers can reach. It's on before Docker is installed, and Docker
-# won't start without it.
-# ============================================================================
-
-step "nftables is installed"
-check 'dpkg-query -W -f="\${db:Status-Abbrev}" nftables | grep "^ii"'
-fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq --no-install-recommends nftables'
-
-# Looked up here and kept out of the repo. Windows sends it around Mullvad, so the
-# containers don't get to use it.
-local_rules=/etc/containers-firewall/vps.nft
-step "the firewall knows the VPS's address"
-check 'grep "^add element inet containers vps { [0-9.]* }$" $local_rules'
-fix 'vps=$(getent ahostsv4 dot.dns.bythewood.me | cut -d" " -f1 | head -n 1) && [ -n "$vps" ] &&
-     sudo -n mkdir -p /etc/containers-firewall &&
-     echo "add element inet containers vps { $vps }" | sudo -n tee $local_rules'
-
-step "the firewall rules are in place"
-check 'cmp wsl/firewall.nft /etc/containers-firewall.nft && cmp wsl/containers-firewall.service /etc/systemd/system/containers-firewall.service'
-fix 'root_file 644 wsl/firewall.nft /etc/containers-firewall.nft &&
-     root_file 644 wsl/containers-firewall.service /etc/systemd/system/containers-firewall.service &&
-     sudo -n systemctl daemon-reload && sudo -n systemctl try-reload-or-restart containers-firewall'
-
-step "the firewall is on and starts at boot"
-check 'systemctl is-enabled containers-firewall && systemctl is-active containers-firewall && sudo -n nft list table inet containers | grep br-pi'
-fix 'sudo -n systemctl enable -q containers-firewall && sudo -n systemctl restart containers-firewall'
-or_stop
-
-
-# ============================================================================
 # DOCKER
 # ============================================================================
 
@@ -126,7 +94,7 @@ fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq --no-install-r
         docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin'
 or_stop
 
-# It's as good as root, which isaac already has here. No container gets it.
+# It's as good as root, which isaac already has here.
 step "isaac can use docker"
 check 'id -nG isaac | grep -w docker'
 fix 'sudo -n usermod -aG docker isaac'
@@ -136,12 +104,16 @@ fix 'sudo -n usermod -aG docker isaac'
 # CONTAINERS
 # ============================================================================
 
-# compose reads this by itself, so the desktop's file is never forgotten.
-files=compose.yml
-[ -z "$desktop" ] || files=compose.yml:compose.desktop.yml
-step "compose knows which device this is"
-check '[ "$(cat wsl/.env)" = "COMPOSE_FILE=$files" ]'
-fix 'echo "COMPOSE_FILE=$files" > wsl/.env'
+# compose reads this by itself, so the desktop's file is never forgotten. TAPROOT is a
+# full path so compose works the same from inside claude-term.
+settings() {
+    echo "COMPOSE_FILE=compose.yml${desktop:+:compose.desktop.yml}"
+    echo "TAPROOT=$repo"
+    echo "DOCKER_GID=$(getent group docker | cut -d: -f3)"
+}
+step "compose knows this device"
+check '[ "$(cat wsl/.env)" = "$(settings)" ]'
+fix 'settings > wsl/.env'
 
 for command in claude-term ${desktop:+pi-term}; do
     step "the $command command is linked into /usr/local/bin"

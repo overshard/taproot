@@ -26,8 +26,7 @@ git -C ~/taproot pull
 It's safe to run any time, since it only changes what's different. Programs are in
 the two Dockerfiles, and Docker only builds again when one changes. Settings,
 scripts and dotfiles go into each container's home, which is a volume, so a build
-never touches a login, a chat or the model. What they can reach is in
-`firewall.nft`.
+never touches a login, a chat or the model.
 
 The phone has no Docker, so it runs `claude-term/setup.sh` straight in its
 terminal, with the same packages file and the same `home.sh`.
@@ -36,16 +35,22 @@ terminal, with the same packages file and the same `home.sh`.
 
 | | claude-term | pi-term |
 | --- | --- | --- |
-| Internet, through Windows | yes | yes |
-| ssh to the VPS and hestia | yes | no |
-| The rest of wg0 and the home network | no | no |
-| C: and D: | yes, and it asks before a change | only `D:\Incoming` |
-| Windows programs | yes, and it asks first | no |
+| Internet, wg0 and the home network | yes | yes |
+| ssh keys for the VPS and hestia, and the vault | yes | no |
+| C: and D: | yes, asks before a change | no |
+| Windows programs | yes, asks first | no |
+| Docker | yes, asks first | no |
 | Graphics card | no | yes |
-| Docker | no | no |
 
-WSL starts a Windows program through a socket in `/run/WSL` and one kind of
-network socket, VSOCK, that Docker blocks. claude-term gets both and pi neither.
+They're on the same network as anything else on this computer. pi has no permission
+prompts, so what it isn't given is what holds it back. On the network it can open
+anything that has no login of its own. Never give it a key, a drive or Docker.
+
+The asking is done by `claude-term/claude/ask-first`, which catches what Claude would
+normally type and isn't a wall. Docker is as good as root on this Debian.
+
+WSL starts a Windows program through a socket in `/run/WSL` and one kind of network
+socket, VSOCK, that Docker blocks. claude-term gets both and pi neither.
 
 ## From nothing
 

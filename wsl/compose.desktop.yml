@@ -5,8 +5,8 @@ services:
     volumes:
       - /mnt/d:/mnt/d
 
-  # Nothing here gives it a key, the vault, C: or a Windows program, and
-  # firewall.nft keeps it off everything but the internet.
+  # It's on the same network as everything else, but nothing here gives it a key, the
+  # vault, a Windows drive, a Windows program or Docker.
   pi-term:
     build:
       context: ..
@@ -19,8 +19,6 @@ services:
     init: true
     restart: unless-stopped
     networks: [pi]
-    # Mullvad's, so what it looks up goes through the tunnel too.
-    dns: [10.64.0.1]
     cap_drop: [ALL]
     # Only for root, which is how home.sh gets in from Debian. pi has none of these.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
@@ -44,8 +42,7 @@ services:
       - pi-home:/home/pi
       - pi-store:/opt/pi-term
       - pi-state:/etc/pi-term
-      - ..:/opt/taproot:ro
-      - /mnt/d/Incoming:/srv/incoming
+      - ${TAPROOT}:/opt/taproot:ro
       - /usr/lib/wsl:/usr/lib/wsl:ro
 
 volumes:
@@ -59,5 +56,3 @@ volumes:
 networks:
   pi:
     name: pi
-    driver_opts:
-      com.docker.network.bridge.name: br-pi

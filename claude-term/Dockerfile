@@ -9,9 +9,15 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 
 ENV LANG=C.UTF-8 TZ=America/New_York COLORTERM=truecolor
 
+# Docker's own repository for its client. The daemon is Debian's, outside.
+ADD --chmod=644 --checksum=sha256:1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570 \
+    https://download.docker.com/linux/debian/gpg /etc/apt/keyrings/docker.asc
 COPY claude-term/packages /tmp/packages
+COPY wsl/docker.sources /tmp/docker.sources
 RUN apt-get update && apt-get upgrade -y && \
     apt-get install -y --no-install-recommends $(cat /tmp/packages) tzdata procps less && \
+    mv /tmp/docker.sources /etc/apt/sources.list.d/ && apt-get update && \
+    apt-get install -y --no-install-recommends docker-ce-cli docker-compose-plugin docker-buildx-plugin && \
     rm -rf /var/lib/apt/lists/* /tmp/packages
 
 # Root's, so claude can't change what it gets asked about.

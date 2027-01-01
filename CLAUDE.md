@@ -47,7 +47,7 @@ Desktop WSL, laptop WSL and the phone each have a claude-term, a thin client of 
 
 ## wsl
 
-The Debian distro that replaces the two separate ones, with claude-term and pi-term as containers. `wsl/README.md` says how. `claude-term/home.sh` is shared with the phone, and `pi-term/home.sh` runs as root inside its container and does everything in `/home/pi` as pi. After a change to `firewall.nft` test from inside both containers.
+The Debian distro that replaces the two separate ones, with claude-term and pi-term as containers. `wsl/README.md` says how. `claude-term/home.sh` is shared with the phone, and `pi-term/home.sh` runs as root inside its container and does everything in `/home/pi` as pi. Neither has a firewall of its own. pi-term never gets an ssh key, a Windows drive, a Windows program or Docker.
 
 ## pi-term
 

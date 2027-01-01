@@ -180,6 +180,22 @@ try ask 'ssh -fND 1080 vps'
 try ask 'ssh -L 8000:example.com:443 vps'
 try ask 'ssh vps "sudo docker exec -u dev claude browser new https://example.com"'
 
+# Docker here, and not on the VPS.
+try ask 'docker ps'
+try ask 'sudo docker run --rm -v /:/host debian ls /host'
+try ask 'cd /opt/taproot/wsl && docker compose up -d'
+try ask 'x=$(docker ps -q); echo "$x"'
+try ask 'timeout 5 /usr/bin/docker exec pi-term ls'
+try ask 'curl -s --unix-socket /var/run/docker.sock http://x/containers/json'
+try ok 'ssh vps "sudo docker ps"'
+try ok 'rg -n docker ~/taproot'
+try ok 'cat ~/taproot/wsl/compose.yml'
+script=$(mktemp); echo 'docker ps' > "$script"
+try ask "sh $script"
+echo 'ssh vps "sudo docker ps"' > "$script"
+try ok "sh $script"
+rm -f "$script"
+
 # The file tools.
 file ok Read /mnt/c/Users/me/x.txt
 file ask Read '/mnt/c/Users/me/AppData/Roaming/Mozilla/Firefox/Profiles/x/logins.json'
