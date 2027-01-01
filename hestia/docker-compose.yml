@@ -74,8 +74,12 @@ services:
       # Only where downloads land. It won't start without the drive, which is better
       # than filling up the system's.
       - type: bind
-        source: /mnt/media-internal/Incoming
-        target: /mnt/media-internal/Incoming
+        source: /mnt/media-internal/Downloading
+        target: /mnt/media-internal/Downloading
+        bind: { create_host_path: false }
+      - type: bind
+        source: /mnt/media-internal/Completed
+        target: /mnt/media-internal/Completed
         bind: { create_host_path: false }
 
 volumes:

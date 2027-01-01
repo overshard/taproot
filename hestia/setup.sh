@@ -120,6 +120,10 @@ fix 'write docker_start /etc/systemd/system/docker.service.d/hestia.conf && sudo
 # CONTAINERS
 # ============================================================================
 
+step "the media drive has its download folders"
+check '[ -w /mnt/media-internal/Downloading ] && [ -w /mnt/media-internal/Completed ]'
+fix 'mountpoint -q /mnt/media-internal && sudo install -d -o isaac -g isaac /mnt/media-internal/Downloading /mnt/media-internal/Completed'
+
 compose="sudo docker compose --progress quiet -f hestia/docker-compose.yml"
 [ -n "$check_only" ] || $compose up -d --build --remove-orphans || failed=1
 for c in $($compose config --services); do
