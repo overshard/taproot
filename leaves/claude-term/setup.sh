@@ -3,35 +3,26 @@
 # setup.sh
 #
 # What lives in home for claude-term: Claude Code, its settings, the scripts and the
-# dotfiles. On the desktop and laptop the setup.sh above this folder runs it in the
-# container. The phone has no Docker, so there it's the one to run, and it starts
-# with phone/setup.sh for the system and WireGuard.
-#
-#   claude-term/setup.sh           fix whatever has drifted
-#   claude-term/setup.sh --check   only report drift, exits 1 if there is any
+# dotfiles. leaves/setup.sh runs it, in the container on the desktop and laptop and
+# straight in the phone's terminal.
 
 set -u
 
 check_only=
 [ "${1:-}" = --check ] && check_only=1
 
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../.." || exit 1
 repo=$PWD
-. ./steps.sh
+. leaves/steps.sh
 
 container=
 [ -f /.dockerenv ] && container=1
-
-if [ -z "$container" ]; then
-    ! grep -qi microsoft /proc/version || { echo "On Windows claude-term is a container now, see $repo/README.md" >&2; exit 1; }
-    claude-term/phone/setup.sh "$@" || { drift=1 failed=1; }
-fi
 
 
 # ============================================================================
 # SSH
 #
-# The phone's key comes back with its WireGuard one, in phone/setup.sh.
+# The phone's key comes back with its WireGuard one, in leaves/phone.
 # ============================================================================
 
 if [ -n "$container" ]; then
@@ -40,8 +31,8 @@ if [ -n "$container" ]; then
     fix 'mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519 -C "$(hostname)"'
 
     step "ssh knows the VPS and hestia"
-    check 'cmp claude-term/files/ssh_config ~/.ssh/config'
-    fix 'install -m 600 claude-term/files/ssh_config ~/.ssh/config'
+    check 'cmp leaves/claude-term/files/ssh_config ~/.ssh/config'
+    fix 'install -m 600 leaves/claude-term/files/ssh_config ~/.ssh/config'
 
     step "the VPS lets this key in"
     check 'ssh -o BatchMode=yes vps true'
@@ -63,14 +54,14 @@ fix 'curl -fsSL https://claude.ai/install.sh | bash'
 # -ef is true when both names lead to the same file.
 for script in claude-vps unlock-vps vault-pull vault-push; do
     step "$script is linked into ~/.local/bin"
-    check '[ ~/.local/bin/$script -ef claude-term/scripts/$script ]'
-    fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/claude-term/scripts/$script" ~/.local/bin/$script'
+    check '[ ~/.local/bin/$script -ef leaves/claude-term/scripts/$script ]'
+    fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/leaves/claude-term/scripts/$script" ~/.local/bin/$script'
 done
 
 # --backup keeps whatever was there before as <name>.before-client.
 step "~/README.md links to taproot"
-check '[ ~/README.md -ef claude-term/README.md ]'
-fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/claude-term/README.md" ~/README.md'
+check '[ ~/README.md -ef leaves/claude-term/README.md ]'
+fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/leaves/claude-term/README.md" ~/README.md'
 
 # This lives in the vault mirror, so an edit on the VPS reaches every device.
 step "~/CLAUDE.md links to the vault"
@@ -119,7 +110,7 @@ json() { if [ -s "$1" ]; then cat "$1"; else echo '{}'; fi; }
 # Prints this device's settings with the repo's laid over them. A list in the
 # repo's replaces the device's whole list.
 merged_settings() {
-    { json ~/.claude/settings.json; cat claude-term/files/claude-settings.json; } |
+    { json ~/.claude/settings.json; cat leaves/claude-term/files/claude-settings.json; } |
         jq -S -s '.[0] * .[1]'
 }
 
@@ -173,7 +164,7 @@ latest=$(timeout 10 git ls-remote -q origin refs/heads/main 2>/dev/null | cut -f
 if [ -n "$latest" ]; then
     step "taproot is up to date"
     check 'git merge-base --is-ancestor $latest HEAD'
-    by_hand "Run git -C ~/taproot pull and then its setup.sh${container:+, out in Debian}"
+    by_hand "Run git -C ~/taproot pull and then leaves/setup.sh${container:+, out in Debian}"
 fi
 
 

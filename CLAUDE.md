@@ -34,18 +34,18 @@ Claude maintains the host from inside the container with `on-host`, which runs a
 
 There's no browser in the container. `browser` in `containers/claude/scripts` drives the Brave that orchard runs at browser.bythewood.me, over DevTools on the `orchard-browser` network, and the browser skill in `dotfiles/claude/skills` says how. The container isn't on that network after a recreate, so run `sudo docker network connect orchard-browser claude` once it's back. The firewall lines that keep that Brave off private addresses are in `docs/firewall.md`.
 
-## claude-term and pi-term
+## leaves
 
-Both are containers in one plain Debian in WSL, and each has its own folder with its `Dockerfile`, `docker-compose.yml`, `setup.sh` and the command of the same name. The `setup.sh` at the top installs Docker, builds and starts them, and runs each one's own `setup.sh` in it for its home. `steps.sh` is the words they all use. Windows has the WireGuard tunnels, so neither has any network setup.
+My desktop, laptop and phone. `leaves/setup.sh` sets up whichever one it's on: claude-term and pi-term as containers on the desktop, claude-term as one on the laptop, and claude-term straight in the terminal on the phone. On Windows they run in one plain Debian in WSL with Docker, and Windows has the WireGuard tunnels. Each container's folder has its `Dockerfile`, `docker-compose.yml`, the command of the same name, and a `setup.sh` for its home that `leaves/setup.sh` runs in it. `leaves/steps.sh` is the words they all use.
 
 - Programs go in the `Dockerfile`. Settings, scripts and dotfiles go through `setup.sh` into the home volume, so they don't need a build.
-- The phone has no Docker and runs `claude-term/setup.sh` itself, which starts with `claude-term/phone`. Keep what's only for the phone in there.
+- `leaves/phone` is what only the phone needs, its packages, WireGuard and keys.
 - claude-term stays small. A browser, bun, uv and anything for building code belong to the Claude on the server.
-- `claude-term/scripts/ask-first` decides what Claude asks about before it does it. Run `ask-first.test` after a change and add a line to it for every new case.
+- `leaves/claude-term/scripts/ask-first` decides what Claude asks about before it does it. Run `ask-first.test` after a change and add a line to it for every new case.
 - Never give pi-term an ssh key, the vault, a Windows drive, a Windows program or Docker. It has no permission prompts, so what's missing is what holds it back.
-- Everything under `pi-term/agent` was written by a local AI and reviewed here. When reviewing its changes, look for secrets, personal details (this repo is public), network calls and anything reaching outside `/home/pi`. Never run any of it outside the container.
+- Everything under `leaves/pi-term/agent` was written by a local AI and reviewed here. When reviewing its changes, look for secrets, personal details (this repo is public), network calls and anything reaching outside `/home/pi`. Never run any of it outside the container.
 - Read and write `/home/pi` only as `pi`, never as root, so a link in there can't lead somewhere else.
-- `pi-term/browser/page.js` is the only part of pi's browser that faces Windows, so any change to it has to keep refusing another site's Host and Origin.
+- `leaves/pi-term/browser/page.js` is the only part of pi's browser that faces Windows, so any change to it has to keep refusing another site's Host and Origin.
 
 ## backup
 

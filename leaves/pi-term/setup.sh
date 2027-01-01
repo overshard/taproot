@@ -3,8 +3,8 @@
 # setup.sh
 #
 # What lives in pi-term's volumes: the model, bun, uv, pi, Strata, and pi's settings
-# and extensions. The setup.sh above this folder runs it as root inside the
-# container, and it does everything in /home/pi as pi. The Dockerfile has the programs pi can't change.
+# and extensions. leaves/setup.sh runs it as root inside the container, and it does
+# everything in /home/pi as pi. The Dockerfile has the programs pi can't change.
 #
 #   setup.sh           fix whatever has drifted
 #   setup.sh --check   only report drift, exits 1 if there is any
@@ -17,11 +17,10 @@ check_only=
 [ "${1:-}" = --check ] && check_only=1
 
 [ "$(id -u)" = 0 ] && [ -f /.dockerenv ] && [ "$(id -u pi 2>/dev/null)" = 1500 ] ||
-    { echo "This only runs inside the pi-term container. Run ~/taproot/setup.sh in Debian." >&2; exit 1; }
+    { echo "This only runs inside the pi-term container. Run ~/taproot/leaves/setup.sh in Debian." >&2; exit 1; }
 
-cd "$(dirname "$0")/.." || exit 1
-
-. ./steps.sh
+cd "$(dirname "$0")/../.." || exit 1
+. leaves/steps.sh
 
 # Runs a command as pi, in its home. Everything in /home/pi is read and written
 # this way and never as root, so a link pi made can't lead it anywhere.
@@ -34,7 +33,7 @@ as_pi() {
 # ============================================================================
 # BIG FILES
 #
-# Everything in pi-term/pins, kept in /opt/pi-term where pi can read but not
+# Everything in leaves/pi-term/pins, kept in /opt/pi-term where pi can read but not
 # change them. A file is hashed once, then its size and time are remembered.
 # ============================================================================
 
@@ -66,7 +65,7 @@ while read -r sha file url <&3; do
     step "$file is here"
     check '[ "$(cat "$store/$file.ok")" = "$(stamp)" ]'
     fix 'get_file'
-done 3< pi-term/pins
+done 3< leaves/pi-term/pins
 or_stop
 
 
@@ -121,7 +120,7 @@ or_stop
 # Lists every file that counts, with its checksum. Links are left out.
 tree='find AGENTS.md extensions \( -name node_modules -o -name profile -o -name shots -o -name .git -o -name .peek-staging \) -prune \
     -o -type f ! -name state.json ! -name "registry.json*" ! -name ".ext-instance-*" -print0 2>/dev/null | LC_ALL=C sort -z | xargs -0r sha256sum'
-repo_tree() { (cd pi-term/agent && eval "$tree"); }
+repo_tree() { (cd leaves/pi-term/agent && eval "$tree"); }
 pi_tree() { as_pi "cd ~/.pi/agent 2>/dev/null && $tree"; }
 
 # Files that were installed before and aren't in the repo now get removed.
@@ -130,7 +129,7 @@ install_agent() {
     repo_tree | cut -c67- > "$new"
     cut -c67- /opt/pi-term/installed 2>/dev/null | grep -vxFf "$new" |
         as_pi 'mkdir -p ~/.pi/agent && cd ~/.pi/agent && xargs -r -d "\n" rm -f --'
-    tar cf - -C pi-term/agent -T "$new" | as_pi 'tar xf - -C ~/.pi/agent --no-same-permissions'
+    tar cf - -C leaves/pi-term/agent -T "$new" | as_pi 'tar xf - -C ~/.pi/agent --no-same-permissions'
     rm -f "${new:?}"
     repo_tree > /opt/pi-term/installed
 }
@@ -139,14 +138,14 @@ step "pi has the reviewed AGENTS.md and extensions"
 check '[ "$(repo_tree)" = "$(pi_tree)" ]'
 now=$(pi_tree)
 if [ -z "$passed" ] && [ -n "$now" ] && [ "$now" != "$(cat /opt/pi-term/installed 2>/dev/null)" ]; then
-    by_hand "pi changed some, so they were left alone. Compare /home/pi/.pi/agent with pi-term/agent"
+    by_hand "pi changed some, so they were left alone. Compare /home/pi/.pi/agent with leaves/pi-term/agent"
 else
     fix 'install_agent'
 fi
 
 # Laid over what's there, so what pi keeps in the same file stays.
 json='f=~/.pi/agent/settings.json; { [ -s $f ] && cat $f || echo "{}"; }'
-merged() { { as_pi "$json"; cat pi-term/agent/settings.json; } | jq -S -s '.[0] * .[1]'; }
+merged() { { as_pi "$json"; cat leaves/pi-term/agent/settings.json; } | jq -S -s '.[0] * .[1]'; }
 step "pi has the repo's settings"
 check '[ "$(merged)" = "$(as_pi "$json" | jq -S .)" ]'
 fix 'merged | as_pi "cat > ~/.pi/agent/settings.json.tmp && mv ~/.pi/agent/settings.json.tmp ~/.pi/agent/settings.json"'
@@ -158,8 +157,8 @@ fix 'as_pi "umask 077; mkdir -p ~/.config/strata; head -c 24 /dev/urandom | base
 
 models='jq -S --rawfile key ~/.config/strata/api-key ".providers.strata.apiKey = \$key"'
 step "pi knows the model"
-check '[ "$(as_pi "$models" < pi-term/agent/models.json)" = "$(as_pi "jq -S . ~/.pi/agent/models.json")" ]'
-fix 'as_pi "umask 077; $models > ~/.pi/agent/models.json.tmp && mv ~/.pi/agent/models.json.tmp ~/.pi/agent/models.json" < pi-term/agent/models.json'
+check '[ "$(as_pi "$models" < leaves/pi-term/agent/models.json)" = "$(as_pi "jq -S . ~/.pi/agent/models.json")" ]'
+fix 'as_pi "umask 077; $models > ~/.pi/agent/models.json.tmp && mv ~/.pi/agent/models.json.tmp ~/.pi/agent/models.json" < leaves/pi-term/agent/models.json'
 
 for extension in pi-brave pi-math pi-peek; do
     step "$extension has its packages"

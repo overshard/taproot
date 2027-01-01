@@ -1,4 +1,4 @@
-# pi and its local model on the desktop, in Debian in WSL. ../setup.sh starts it.
+# pi and its local model on the desktop, in Debian in WSL. leaves/setup.sh starts it.
 #
 # It's on the same network as everything else here, and pi has no permission prompts.
 # What holds it back is what's missing: no ssh key, no vault, no Windows drive or

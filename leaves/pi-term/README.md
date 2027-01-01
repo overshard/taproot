@@ -2,7 +2,7 @@
 
 A local AI on the desktop, for when Claude is down or just for fun. It's pi with
 Heretic Qwen4-35B-A3B on Strata, tuned for an RTX 3070 with 32GB of RAM, in a container
-in Debian, see [taproot's README](../README.md).
+in Debian, see [taproot's README](../../README.md).
 
 ## Commands
 
@@ -39,7 +39,7 @@ pi edits its own copies, and they count for it right away. `setup.sh` leaves an 
 alone until it's in here. To bring them out, from a taproot worktree:
 
 ```sh
-docker exec pi-term tar cf - -C /home/pi/.pi/agent --exclude=node_modules --exclude=profile AGENTS.md extensions | tar xf - -C pi-term/agent
+docker exec pi-term tar cf - -C /home/pi/.pi/agent --exclude=node_modules --exclude=profile AGENTS.md extensions | tar xf - -C leaves/pi-term/agent
 git diff
 ```
 

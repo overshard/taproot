@@ -150,7 +150,7 @@ try ask './win.sh'
 try ask 'python3 drive.py'
 try ok './fine.sh'
 in=/home/claude
-try ask "$PWD/../../jellyfin/shrink.sh"
+try ask "$PWD/../../../jellyfin/shrink.sh"
 try ok "$PWD/../setup.sh --check"
 
 # Logins of programs on Windows.
@@ -181,13 +181,13 @@ try ask 'ssh vps "sudo docker exec -u dev claude browser new https://example.com
 # Docker here, and not on the VPS.
 try ask 'docker ps'
 try ask 'sudo docker run --rm -v /:/host debian ls /host'
-try ask 'cd ~/taproot/claude-term && docker compose up -d'
+try ask 'cd ~/taproot/leaves/claude-term && docker compose up -d'
 try ask 'x=$(docker ps -q); echo "$x"'
 try ask 'timeout 5 /usr/bin/docker exec pi-term ls'
 try ask 'curl -s --unix-socket /var/run/docker.sock http://x/containers/json'
 try ok 'ssh vps "sudo docker ps"'
 try ok 'rg -n docker ~/taproot'
-try ok 'cat ~/taproot/claude-term/docker-compose.yml'
+try ok 'cat ~/taproot/leaves/claude-term/docker-compose.yml'
 script=$(mktemp); echo 'docker ps' > "$script"
 try ask "sh $script"
 echo 'ssh vps "sudo docker ps"' > "$script"

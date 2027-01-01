@@ -2,15 +2,9 @@
 #
 # setup.sh
 #
-# The system part of claude-term on my phone, which is Debian in the Pixel's Linux
-# terminal: a few packages, WireGuard to the VPS, and its two keys. claude-term/setup.sh
-# runs it first and then does home, so run that one.
-#
-#   claude-term/setup.sh               fix whatever has drifted
-#   claude-term/setup.sh --check       only report drift, exits 1 if there is any
-#   claude-term/setup.sh 10.77.0.3 203.0.113.10 abc...=
-#                                 first run, with the phone's wg address, the
-#                                 VPS's endpoint ip and its wg public key
+# What the phone needs that Windows handles on the desktop and laptop: a few packages,
+# WireGuard to the VPS, and the two keys. leaves/setup.sh runs it. Its Debian is the
+# Pixel's own Linux terminal.
 #
 # sudo -n means fail rather than stop and ask for a password.
 
@@ -34,12 +28,12 @@ check_only=
 case $# in
 0) addr= ;;
 3) addr=$1 endpoint=$2 vpskey=$3 ;;
-*) grep '^#   claude-term\|^#      ' "$0" | sed 's/^# *//' >&2; exit 2 ;;
+*) echo "usage: leaves/setup.sh [--check | <wg address> <vps endpoint ip> <vps wg public key>]" >&2; exit 2 ;;
 esac
 
 # Everything below runs from the top of the repo.
 cd "$(dirname "$0")/../.." || exit 1
-. ./steps.sh
+. leaves/steps.sh
 
 # Its WireGuard config, which has its private key in it.
 wgconf=$HOME/.config/wireguard/wg0.conf
@@ -63,8 +57,8 @@ fix 'sudo -n timedatectl set-timezone America/New_York'
 
 # Logs can otherwise grow to gigabytes. journald reads the file when it restarts.
 step "journald is capped at 50MB"
-check 'cmp claude-term/phone/journald.conf /etc/systemd/journald.conf.d/50-thin-client.conf'
-fix 'sudo -n install -D -m 644 claude-term/phone/journald.conf /etc/systemd/journald.conf.d/50-thin-client.conf &&
+check 'cmp leaves/phone/journald.conf /etc/systemd/journald.conf.d/50-thin-client.conf'
+fix 'sudo -n install -D -m 644 leaves/phone/journald.conf /etc/systemd/journald.conf.d/50-thin-client.conf &&
      sudo -n systemctl restart systemd-journald'
 
 
@@ -76,14 +70,14 @@ fix 'sudo -n install -D -m 644 claude-term/phone/journald.conf /etc/systemd/jour
 
 # Recommends are how wireguard-tools once dragged a whole kernel in.
 step "apt doesn't install recommends"
-check 'cmp claude-term/phone/apt.conf /etc/apt/apt.conf.d/99thin-client'
-fix 'sudo -n install -D -m 644 claude-term/phone/apt.conf /etc/apt/apt.conf.d/99thin-client'
+check 'cmp leaves/phone/apt.conf /etc/apt/apt.conf.d/99thin-client'
+fix 'sudo -n install -D -m 644 leaves/phone/apt.conf /etc/apt/apt.conf.d/99thin-client'
 
 # The phone boots its own kernel, so Debian's is only a waste there.
 # A negative priority tells apt to never pick these packages.
 step "apt never installs a kernel"
-check 'cmp claude-term/phone/no-kernel.pref /etc/apt/preferences.d/no-kernel'
-fix 'sudo -n install -D -m 644 claude-term/phone/no-kernel.pref /etc/apt/preferences.d/no-kernel'
+check 'cmp leaves/phone/no-kernel.pref /etc/apt/preferences.d/no-kernel'
+fix 'sudo -n install -D -m 644 leaves/phone/no-kernel.pref /etc/apt/preferences.d/no-kernel'
 
 # Lists the kernels that are installed, to remove any there are.
 kernels() { dpkg-query -W -f='${db:Status-Abbrev} ${Package}\n' 'linux-image-*' 2>/dev/null | awk '$1 == "ii" { print $2 }'; }
@@ -94,7 +88,7 @@ fix 'sudo -n apt-get purge -y -q $(kernels)'
 # To add a package to every device, add it to the packages file, which the container
 # is built from too. The ones here are for the system. "ii" is how dpkg marks
 # one that's fully installed.
-for package in $(cat claude-term/files/packages) kmod nftables wireguard-tools; do
+for package in $(cat leaves/claude-term/files/packages) kmod nftables wireguard-tools; do
     step "$package is installed"
     check 'dpkg-query -W -f="\${db:Status-Abbrev}" $package | grep "^ii"'
     fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'
@@ -110,7 +104,7 @@ done
 # is, like the one the phone's image comes with.
 step "zram swap is on"
 check 'grep zram /proc/swaps'
-fix 'sudo -n install -D -m 644 claude-term/phone/zram.service /etc/systemd/system/zram.service &&
+fix 'sudo -n install -D -m 644 leaves/zram.service /etc/systemd/system/zram.service &&
      sudo -n systemctl daemon-reload && sudo -n systemctl enable --now zram.service'
 
 # Anything but zram in /proc/swaps, after its heading line, is on the disk.
@@ -210,7 +204,7 @@ save_keys() {
         return 1
     fi
     if ! at_terminal; then
-        echo "        run setup.sh yourself in a terminal, not through Claude"
+        echo "        run leaves/setup.sh yourself in a terminal, not through Claude"
         return 1
     fi
     echo
@@ -237,8 +231,8 @@ save_keys() {
 if [ -z "$check_only" ] && [ -z "$addr" ] && at_terminal &&
     { [ ! -f "$sshkey" ] || { ! has_wgconf && ! sudo -n test -f /etc/wireguard/wg0.conf; }; }; then
     if ! restore_keys && ! has_wgconf && ! sudo -n test -f /etc/wireguard/wg0.conf; then
-        echo "Stopping here. Run setup.sh again to paste the note, or for a new device:"
-        echo "  claude-term/setup.sh <its wg address> <vps endpoint ip> <vps wg public key>"
+        echo "Stopping here. Run leaves/setup.sh again to paste the note, or for a new device:"
+        echo "  leaves/setup.sh <its wg address> <vps endpoint ip> <vps wg public key>"
         exit 1
     fi
 fi
@@ -287,7 +281,7 @@ else
     # 3. Neither, so home has to have it already, like after a phone restore.
     step "there's a WireGuard config"
     check 'has_wgconf'
-    by_hand "Run setup.sh in a terminal and paste this device's note from Bitwarden"
+    by_hand "Run leaves/setup.sh in a terminal and paste this device's note from Bitwarden"
 fi
 
 # With a config in home, put it in place and start the tunnel.
@@ -321,7 +315,7 @@ fix 'mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed255
 # Adds the vps entry to the end and leaves any other hosts alone.
 step "ssh knows the vps host"
 check 'grep "^Host vps$" ~/.ssh/config'
-fix 'cat claude-term/files/ssh_config >> ~/.ssh/config && chmod 600 ~/.ssh/config'
+fix 'cat leaves/claude-term/files/ssh_config >> ~/.ssh/config && chmod 600 ~/.ssh/config'
 
 # Without this ssh hangs for minutes when the VPS is down. Devices set up before
 # it was in files/ssh_config get the line added.

@@ -24,7 +24,7 @@ case ${1:-} in
         large_pages 8330
         pages=$(cat /proc/sys/vm/nr_hugepages)
         [ "$pages" -ge 8330 ] || { echo "Only $pages of 8330 large pages were free, so it will be slow."; sleep 5; }
-        pi /opt/taproot/pi-term/scripts/session || exit 1
+        pi /opt/taproot/leaves/pi-term/scripts/session || exit 1
     fi
     exec docker exec -it pi-term $tmux attach -t pi ;;
 stop)

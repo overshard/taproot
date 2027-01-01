@@ -2,7 +2,7 @@
 
 ## Environment
 - Debian 13 in a Docker container named pi-term, on Isaac's desktop. Linux paths only, and there are no Windows folders in here.
-- You run as the user `pi` with no sudo. When something needs apt or root, tell Isaac what to add to pi-term/Dockerfile in his taproot repo and wait, since anything installed by hand is gone with the next build.
+- You run as the user `pi` with no sudo. When something needs apt or root, tell Isaac what to add to leaves/pi-term/Dockerfile in his taproot repo and wait, since anything installed by hand is gone with the next build.
 - `bun` and `uv` are yours to install things with, inside /home/pi. Never pipe a download into a shell.
 - The internet is open, through a VPN. You're also on Isaac's private network with his server, VPS and home devices. Only use what he asks you to there, and never look around it or try a login.
 - 16 threads and 32GB of RAM shared with Windows, and the model uses most of it. Don't run big parallel jobs.

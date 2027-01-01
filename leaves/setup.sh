@@ -2,25 +2,44 @@
 #
 # setup.sh
 #
-# Sets up Debian in WSL on my desktop and laptop as a Docker host, with claude-term
-# in it and on the desktop pi-term too. It's also how I update all of it, after a
-# git pull. README.md has the steps before this for a new one.
+# Sets up the device it's on, and updates it after a git pull. It looks at what the
+# device has to decide what goes on it:
 #
-#   ./setup.sh           fix whatever has drifted, and build what changed
-#   ./setup.sh --check   only report drift, exits 1 if there is any
+#   desktop   Docker in WSL and an NVIDIA card   claude-term and pi-term
+#   laptop    Docker in WSL                      claude-term
+#   phone     neither                            claude-term, straight in its terminal
 #
-# The phone has no Docker and runs claude-term/setup.sh instead.
+#   leaves/setup.sh           fix whatever has drifted, and build what changed
+#   leaves/setup.sh --check   only report drift, exits 1 if there is any
+#   leaves/setup.sh 10.77.0.3 203.0.113.10 abc...=
+#                             a new phone that never had keys, with its wg address,
+#                             the VPS's endpoint ip and its wg public key
+#
+# Every step checks first and only changes what's wrong, see steps.sh.
 
 set -u
 
 check_only=
 [ "${1:-}" = --check ] && check_only=1
 
-cd "$(dirname "$0")" || exit 1
-. ./steps.sh
+cd "$(dirname "$0")/.." || exit 1
+
+# Inside the container, where Claude runs this when a chat starts, only home is left.
+[ ! -f /.dockerenv ] || exec leaves/claude-term/setup.sh "$@"
+
+# The phone.
+if ! grep -qi microsoft /proc/version; then
+    bad=0
+    leaves/phone/setup.sh "$@" || bad=1
+    leaves/claude-term/setup.sh ${check_only:+--check} || bad=1
+    exit $bad
+fi
+
+# From here on it's the desktop or laptop.
+. leaves/steps.sh
 
 [ "${WSL_DISTRO_NAME:-}" = Debian ] && [ "$PWD" = /home/isaac/taproot ] && [ "$(id -un)" = isaac ] ||
-    { echo "Run this as isaac from ~/taproot in the WSL distro named Debian." >&2; exit 1; }
+    { echo "On Windows, run this as isaac from ~/taproot in the WSL distro named Debian. See README.md" >&2; exit 1; }
 
 # Only the desktop has an NVIDIA card for pi's model, and WSL puts its tools here.
 containers=claude-term
@@ -62,8 +81,8 @@ or_stop
 
 # Compressed RAM, since pi's model leaves little of it and no swap is on the disk.
 step "zram swap is on"
-check 'grep zram /proc/swaps && cmp claude-term/phone/zram.service /etc/systemd/system/zram.service && systemctl is-enabled zram'
-fix 'sudo -n cp claude-term/phone/zram.service /etc/systemd/system/ && sudo -n systemctl daemon-reload && sudo -n systemctl enable -q --now zram'
+check 'grep zram /proc/swaps && cmp leaves/zram.service /etc/systemd/system/zram.service && systemctl is-enabled zram'
+fix 'sudo -n cp leaves/zram.service /etc/systemd/system/ && sudo -n systemctl daemon-reload && sudo -n systemctl enable -q --now zram'
 
 
 # ============================================================================
@@ -120,25 +139,25 @@ or_stop
 # Then each one's own setup.sh looks after its home, which a build never touches.
 # ============================================================================
 
-for name in $containers; do
-    step "the $name command is in /usr/local/bin"
-    check '[ /usr/local/bin/$name -ef $name/$name ]'
-    fix 'sudo -n ln -sfn "$PWD/$name/$name" /usr/local/bin/$name'
+for c in $containers; do
+    step "the $c command is in /usr/local/bin"
+    check '[ /usr/local/bin/$c -ef leaves/$c/$c ]'
+    fix 'sudo -n ln -sfn "$PWD/leaves/$c/$c" /usr/local/bin/$c'
 
     if [ -z "$check_only" ]; then
-        echo "building  $name"
+        echo "building  $c"
         # sudo, since the docker group only counts from the next login.
-        sudo -n docker compose --progress quiet -f $name/docker-compose.yml up -d --build || failed=1
+        sudo -n docker compose --progress quiet -f leaves/$c/docker-compose.yml up -d --build || failed=1
     fi
-    step "$name is running"
-    check '[ "$(sudo -n docker inspect -f "{{.State.Running}}" $name)" = true ]'
-    by_hand "See docker logs $name"
+    step "$c is running"
+    check '[ "$(sudo -n docker inspect -f "{{.State.Running}}" $c)" = true ]'
+    by_hand "See docker logs $c"
     [ -n "$passed" ] || continue
 
-    case $name in
-    claude-term) sudo -n docker exec claude-term taproot/claude-term/setup.sh ${check_only:+--check} ;;
+    case $c in
+    claude-term) sudo -n docker exec claude-term taproot/leaves/claude-term/setup.sh ${check_only:+--check} ;;
     # As root, since pi can't change what it's given.
-    pi-term) sudo -n docker exec -u 0 pi-term /opt/taproot/pi-term/setup.sh ${check_only:+--check} ;;
+    pi-term) sudo -n docker exec -u 0 pi-term /opt/taproot/leaves/pi-term/setup.sh ${check_only:+--check} ;;
     esac || drift=1 failed=1
 done
 

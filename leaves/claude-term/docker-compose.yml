@@ -1,4 +1,4 @@
-# claude-term on the desktop and laptop, in Debian in WSL. ../setup.sh starts it.
+# claude-term on the desktop and laptop, in Debian in WSL. leaves/setup.sh starts it.
 name: claude-term
 
 services:

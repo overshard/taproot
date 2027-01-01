@@ -26,7 +26,7 @@ One `browser` tool:
 - **Stripped Brave**: `/etc/brave/policies/managed/policies.json` disables Wallet,
   Rewards, Leo/AI chat, Talk, VPN, News, P3A telemetry, stats pings, web discovery,
   local AI model, DevTools AI, default-browser checks, and Tor.
-- **The browser itself** is taproot's `pi-term/browser`, put in
+- **The browser itself** is taproot's `leaves/pi-term/browser`, put in
   the image at `/usr/local/lib/pi-term/browser`. The extension runs its
   `browser start` before every call, and it stops after 5 minutes without use.
   `~/.cache/pi-browser/log` says why it won't start.

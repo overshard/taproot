@@ -6,7 +6,7 @@ browser and everything else. It shares that one's memory: `~/memory` is a read-o
 copy of the vault, and every chat here goes back to be journaled.
 
 On the desktop and laptop it's a container in Debian, see
-[taproot's README](../README.md). The phone has no Docker, so it runs straight in the
+[taproot's README](../../README.md). The phone has no Docker, so it runs straight in the
 Pixel's Linux terminal.
 
 ## Commands
@@ -28,7 +28,8 @@ Pixel's Linux terminal.
 - `scripts/` is the commands above, the hooks that move the vault and chats, and
   `ask-first` and `guard-bash`, which check what Claude does before it does it.
 - `files/` is what gets installed: settings, the ssh hosts and the package list.
-- `phone/` is the system and WireGuard, which only the phone needs.
+
+`../phone/` is the system, WireGuard and keys, which only the phone needs.
 
 ## What Claude asks about first
 
@@ -46,12 +47,12 @@ on Debian, and the VPS and hestia logins have `sudo`. After a change run
 ```sh
 sudo apt-get update && sudo apt-get install -y git
 git clone https://github.com/overshard/taproot ~/taproot
-~/taproot/claude-term/setup.sh
+~/taproot/leaves/setup.sh
 ```
 
 It asks for its two keys, which are in Bitwarden as `Secure Note -- Claude Term Phone`.
 Open the terminal again and run `vault-pull`. To update it later, `git -C ~/taproot
-pull`, `setup.sh`, and `sudo apt-get update && sudo apt-get full-upgrade`.
+pull`, `~/taproot/leaves/setup.sh`, and `sudo apt-get update && sudo apt-get full-upgrade`.
 
 An Android update can wipe the terminal and its restore only brings back home. The keys
-are in home, so then `setup.sh` is all it needs.
+are in home, so then `leaves/setup.sh` is all it needs.

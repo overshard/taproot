@@ -11,8 +11,8 @@ There are three setups in here and they share the same dotfiles:
 | Setup | Where it runs | What it's for |
 |---|---|---|
 | [`claude`](containers/claude) | Docker on my VPS | Where the work happens. It has my code, notes and backups |
-| [`claude-term`](claude-term/README.md) | Docker in WSL on my desktop and laptop, and my phone's terminal | A small Claude that helps with the device it's on, the VPS and my home server |
-| [`pi-term`](pi-term/README.md) | Docker in WSL on my desktop | A local AI, pi with a Qwen4 model, with no keys, drives or Windows programs |
+| [`claude-term`](leaves/claude-term/README.md) | Docker in WSL on my desktop and laptop, and my phone's terminal | A small Claude that helps with the device it's on, the VPS and my home server |
+| [`pi-term`](leaves/pi-term/README.md) | Docker in WSL on my desktop | A local AI, pi with a Qwen4 model, with no keys, drives or Windows programs |
 
 [`jellyfin`](jellyfin/README.md) is on the desktop too, but on Windows itself. It plays
 my movies and shows on the TVs.
@@ -36,17 +36,23 @@ docker compose -f containers/claude/compose.yml up -d --build
 docker exec -it claude claude    # once, then /login
 ```
 
-`claude-term` and `pi-term` are containers in one plain Debian in WSL, which has Docker
-and nothing else. Windows has the WireGuard tunnels, so there are none in here. To
-update all of it, and it only changes what's different:
+My desktop, laptop and phone are the `leaves`, and one script sets up or updates
+whichever one it's on. It looks at what the device has, and only changes what's wrong:
 
 ```sh
 git -C ~/taproot pull
-~/taproot/setup.sh
+~/taproot/leaves/setup.sh
 ```
 
-Then `claude-term` or `pi-term` opens one, and `pi-term stop` stops it. The phone runs
-`claude-term/setup.sh` instead, see [its README](claude-term/README.md#the-phone).
+| | Has | Gets |
+|---|---|---|
+| Desktop | Docker in WSL and an NVIDIA card | `claude-term` and `pi-term`, as containers |
+| Laptop | Docker in WSL | `claude-term`, as a container |
+| Phone | Neither | `claude-term`, straight in its terminal |
+
+On Windows they run in one plain Debian that has Docker and nothing else, and Windows
+has the WireGuard tunnels. The phone's setup is in
+[claude-term's README](leaves/claude-term/README.md#the-phone).
 
 ### A new Debian
 
@@ -64,21 +70,22 @@ apt-get update && apt-get install -y --no-install-recommends ca-certificates cur
 useradd -u 1000 -U -m -s /bin/bash isaac
 echo 'isaac ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/isaac
 su - isaac -c 'git clone https://github.com/overshard/taproot'
-su - isaac -c 'WSL_DISTRO_NAME=Debian taproot/setup.sh'
+su - isaac -c 'WSL_DISTRO_NAME=Debian taproot/leaves/setup.sh'
 ```
 
 It stops to have you run `wsl --terminate Debian` in PowerShell. Open it again with
-`wsl -d Debian` and run `~/taproot/setup.sh`. It prints an ssh key for the VPS and
-hestia, and once they have it `setup.sh` is happy.
+`wsl -d Debian` and run `~/taproot/leaves/setup.sh`. It prints an ssh key for the VPS and
+hestia, and once they have it `leaves/setup.sh` is happy.
 
 ## Layout
 
 ```
 taproot/
-├── setup.sh             Debian in WSL: Docker, claude-term and pi-term
-├── steps.sh             the few words every setup.sh is written in
-├── claude-term/         the small Claude, for the desktop, laptop and phone
-├── pi-term/             the local AI on the desktop
+├── leaves/              my desktop, laptop and phone
+│   ├── setup.sh         sets up whichever one it's on
+│   ├── claude-term/     the small Claude on all three
+│   ├── pi-term/         the local AI on the desktop
+│   └── phone/           packages, WireGuard and keys, which only the phone needs
 ├── containers/claude/   the Claude on my VPS, where the work happens
 ├── dotfiles/            bash, git, tmux, nvim and Claude Code's config
 ├── jellyfin/            Jellyfin on the desktop's Windows

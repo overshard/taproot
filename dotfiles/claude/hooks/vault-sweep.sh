@@ -13,7 +13,7 @@ MAX_WORDS=${MAX_WORDS:-8000}
 here=$(dirname "$0")
 export TZ=America/New_York
 
-# vault-inbox holds the transcripts each claude-term pushes with claude-term/scripts/vault-push.
+# vault-inbox holds the transcripts each claude-term pushes with leaves/claude-term/scripts/vault-push.
 mkdir -p "$HOME/.claude/state/vault-inbox"
 find "$HOME/.claude/projects" "$HOME/.claude/state/vault-inbox" -maxdepth 2 -name '*.jsonl' -mtime -2 | while read -r f; do
     "$here/vault-scribe.sh" "$f"
