@@ -191,17 +191,15 @@ fix 'sudo -n systemctl enable -q pi-firewall && sudo -n systemctl restart pi-fir
 or_stop
 
 
-# The one whole Windows drive pi can use, see the unit. jellyfin/setup.sh looks after it.
-step "srv-media.mount is in place"
-check 'cmp pi-term/files/srv-media.mount /etc/systemd/system/srv-media.mount'
-fix 'root_file 644 pi-term/files/srv-media.mount /etc/systemd/system/srv-media.mount &&
-     sudo -n systemctl daemon-reload && sudo -n systemctl try-restart srv-media.mount'
+# The external drive was here until it moved to hestia, the home server. The unmount
+# fails while something is using it, like qBittorrent moving a file.
+step "the external drive isn't mounted any more"
+check '! [ -e /etc/systemd/system/srv-media.mount ] && ! findmnt /srv/media'
+fix '{ ! findmnt /srv/media >/dev/null || sudo -n systemctl stop srv-media.mount; } && ! findmnt /srv/media >/dev/null &&
+     { sudo -n systemctl disable -q srv-media.mount 2>/dev/null; sudo -n rm -f /etc/systemd/system/srv-media.mount; } &&
+     sudo -n systemctl daemon-reload'
 
-step "E: is at /srv/media and mounts at boot"
-check 'systemctl is-enabled srv-media.mount && findmnt -no FSROOT,OPTIONS /srv/media | grep "path=E:" && as_pi "[ -w /srv/media ]"'
-fix 'sudo -n systemctl enable -q srv-media.mount && sudo -n systemctl restart srv-media.mount'
-
-# The one folder on D: pi can use, see the unit. It has to exist in Windows first.
+# The one Windows folder pi can use, see the unit. It has to exist in Windows first.
 step "srv-incoming.mount is in place"
 check 'cmp pi-term/files/srv-incoming.mount /etc/systemd/system/srv-incoming.mount'
 fix 'root_file 644 pi-term/files/srv-incoming.mount /etc/systemd/system/srv-incoming.mount &&
@@ -211,7 +209,7 @@ step "D:\\\\Incoming is at /srv/incoming and mounts at boot"
 check 'systemctl is-enabled srv-incoming.mount && findmnt -no FSROOT,OPTIONS /srv/incoming | grep "path=D:.Incoming;" && as_pi "[ -w /srv/incoming ]"'
 fix 'sudo -n systemctl enable -q srv-incoming.mount && sudo -n systemctl restart srv-incoming.mount'
 
-step "qBittorrent only uses Mullvad, downloads to /srv/incoming and finishes in /srv/media/Incoming"
+step "qBittorrent only uses Mullvad, downloads to /srv/incoming and finishes in /srv/incoming/Done"
 check 'as_pi "python3 - --check" < pi-term/files/qbittorrent.py'
 fix 'as_pi "python3 -" < pi-term/files/qbittorrent.py'
 

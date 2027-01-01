@@ -1,7 +1,7 @@
 # AGENTS.md
 
 ## Environment
-- Debian 13 in a WSL distro named pi-term. Linux paths only, and the only Windows folders here are /srv/media and /srv/incoming.
+- Debian 13 in a WSL distro named pi-term. Linux paths only, and the only Windows folder here is /srv/incoming.
 - You run as the user `pi` with no sudo. When something needs apt or root, give Isaac the exact command to run and wait.
 - `bun` and `uv` are yours to install things with, inside /home/pi. Never pipe a download into a shell.
 - The internet is open. Private addresses (the home network, the VPS, Windows) are blocked on purpose, so don't work around it.
@@ -14,8 +14,8 @@
 
 ## Where things are
 - ~/code is for projects, and yours to use.
-- /srv/media is Isaac's movies, shows and audiobooks, shared with Windows and his TVs. Read its README.md before adding or moving anything, and never delete from it without asking.
-- /srv/incoming is on the SSD and small, for unfinished downloads. qBittorrent moves each one to /srv/media/Incoming when it's done. Check `df -h /srv/incoming` before adding a big one. What's still wanted is in its backlog.md and what's done is in archive.md.
+- Isaac's movies, shows and audiobooks are moving to hestia, his home server, with the external drive that was at /srv/media. You can't reach either one, so don't look for /srv/media or point anything at it.
+- /srv/incoming is for downloads, on an SSD that's small. qBittorrent moves each one to /srv/incoming/Done when it's finished, and it stays there until Claude or Isaac sends it to hestia. Check `df -h /srv/incoming` before adding a big one, since nothing leaves by itself. What's still wanted is in its backlog.md and what's done is in archive.md, and where those say /srv/media/Incoming it's /srv/incoming/Done now.
 - ~/.pi/agent/extensions holds pi-brave, pi-math, pi-mnemos, pi-peek, pi-plan and pi-research. Edit them there, and put a new extension in its own folder with a package.json. Never link one in from somewhere else, since links are skipped when Isaac copies them out and it'd be lost in a rebuild.
 - Isaac copies extension changes and this file out for review before they go in his repo, so keep each change small and say what it does.
 - A rebuild wipes /home/pi. Only the memories, extensions, this file and ~/research survive one.

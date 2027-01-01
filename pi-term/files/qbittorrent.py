@@ -14,9 +14,10 @@ WANTED = {
         r"Session\Interface": "wg-pi",
         r"Session\InterfaceName": "wg-pi",
         r"Session\LSDEnabled": "false",
-        # Jellyfin doesn't watch this one, so half a file never shows on a TV.
-        r"Session\DefaultSavePath": "/srv/media/Incoming",
-        # Unfinished ones stay on D:, an SSD, and move over in one go when done.
+        # Everything stays on D:. Claude sends finished ones to hestia, the home
+        # server, since pi can't reach the home network.
+        r"Session\DefaultSavePath": "/srv/incoming/Done",
+        # Unfinished ones are kept apart, so Done only has whole files in it.
         r"Session\TempPathEnabled": "true",
         r"Session\TempPath": "/srv/incoming",
         r"Session\GlobalMaxRatio": "0",
