@@ -29,7 +29,27 @@ services:
       - /mnt:/mnt:ro,rslave
       - /usr/lib/x86_64-linux-gnu/nvidia/current:/usr/lib/nvidia:ro
 
+  audiobookshelf:
+    image: ghcr.io/advplyr/audiobookshelf:3.0.1
+    container_name: audiobookshelf
+    network_mode: host
+    restart: unless-stopped
+    user: 1000:1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges=true]
+    environment:
+      TZ: America/New_York
+      PORT: 13378
+    volumes:
+      - audiobookshelf:/config
+      - audiobookshelf-metadata:/metadata
+      - /mnt:/mnt:ro,rslave
+
 volumes:
+  audiobookshelf:
+    name: audiobookshelf
+  audiobookshelf-metadata:
+    name: audiobookshelf-metadata
   jellyfin:
     name: jellyfin
   jellyfin-cache:

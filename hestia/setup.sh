@@ -35,6 +35,12 @@ daemon_json() { cat <<END
 END
 }
 
+# Debian's own driver, for Jellyfin. nvidia-persistenced keeps the card from idling hot.
+driver="nvidia-kernel-dkms libcuda1 libnvcuvid1 libnvidia-encode1 nvidia-persistenced nvidia-smi"
+step "the graphics card's driver is installed"
+check 'dpkg -s $driver && nvidia-smi'
+fix 'sudo apt-get install -y -qq --no-install-recommends linux-headers-amd64 $driver'
+
 # The graphics card only gets its devices when something asks for them, and a
 # container can't start without them. The drive comes first so Jellyfin never sees
 # an empty library.
