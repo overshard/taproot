@@ -37,7 +37,7 @@ fix() {
         drift=1
     else
         echo "fixing  $name"
-        eval "$1" && eval "$test" >/dev/null 2>&1 || { echo "failed  $name"; failed=1; }
+        if eval "$1" && eval "$test" >/dev/null 2>&1; then passed=1; else echo "failed  $name"; failed=1; fi
     fi
 }
 
@@ -48,10 +48,9 @@ by_hand() {
     drift=1 failed=1
 }
 
-# or_stop ends the script when nothing after this can work without what it wanted.
-or_stop() {
-    [ -n "$passed" ] || { [ -z "$check_only" ] && [ "$failed" = 0 ]; } || { echo "Stopping here."; exit 1; }
-}
+# or_stop ends the script when the last step is still wrong and nothing after it can
+# work without it.
+or_stop() { [ -n "$passed" ] || { echo "Stopping here."; exit 1; }; }
 
 # For a small file that belongs to root. $1 is a function that prints what should be in
 # it and $2 is where it goes, so: check 'same f /etc/x' and fix 'write f /etc/x'.
