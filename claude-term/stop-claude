@@ -1,7 +1,0 @@
-#!/bin/sh
-#
-# stop-claude
-#
-# Stops Claude, waits for its chat to reach the vault, and backs up.
-
-sudo -n systemctl stop claude-session && echo "Stopped." && exec ~/.local/bin/wsl-backup save

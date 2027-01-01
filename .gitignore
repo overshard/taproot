@@ -2,4 +2,3 @@ dotfiles/claude/skills/synced/
 dotfiles/claude/skills/.trash/
 __pycache__/
 .claude/worktrees/
-wsl/.env

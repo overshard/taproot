@@ -1,0 +1,38 @@
+# claude-term on the desktop and laptop, in Debian in WSL. ../setup.sh starts it.
+name: claude-term
+
+services:
+  claude-term:
+    build:
+      context: .
+    image: claude-term
+    container_name: claude-term
+    hostname: claude-term
+    # It waits here, and the claude-term command opens Claude in it.
+    command: [sleep, infinity]
+    init: true
+    restart: unless-stopped
+    # Docker's own group, which setup.sh gives this ID.
+    group_add: ["1001"]
+    # Docker's filter blocks the kind of socket WSL starts a Windows program with. It
+    # wouldn't hold back something that has Docker anyway.
+    security_opt: [no-new-privileges=true, seccomp=unconfined]
+    environment:
+      WSL_INTEROP: /run/WSL/1_interop
+      WSL_DISTRO_NAME: Debian
+    volumes:
+      - home:/home/claude
+      # Read only, so Claude can't change what it gets asked about.
+      - /home/isaac/taproot:/home/claude/taproot:ro
+      # The laptop has no D:, so there it's an empty folder.
+      - /mnt/c:/mnt/c
+      - /mnt/d:/mnt/d
+      # How WSL runs a Windows program, and how it turns a path into a Windows one.
+      # Claude asks before it runs one or uses Docker, see scripts/ask-first.
+      - /run/WSL:/run/WSL
+      - /init:/init:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  home:
+    name: claude-term-home

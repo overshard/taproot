@@ -53,7 +53,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/taproot/claude-term/guard-bash",
+            "command": "$HOME/taproot/claude-term/scripts/guard-bash",
             "timeout": 5
           }
         ]

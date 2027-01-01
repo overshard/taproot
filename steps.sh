@@ -1,5 +1,12 @@
-# The words every step in setup.sh and home.sh is made of. setup.sh explains how a
-# step reads. check_only has to be set before this is read in.
+# The words every step in a setup.sh is made of, with ordinary commands in the quotes:
+#
+#   step "what should be true"
+#   check 'command that succeeds if it already is'
+#   fix 'command that makes it true'
+#
+# The fix only runs when the check fails, and never with --check. A few can't be fixed
+# by a script, so they end in by_hand with what to do. In a terminal every step is
+# listed, and from a hook only the problems are. check_only has to be set first.
 
 # drift is 1 once anything was wrong, failed is 1 once something couldn't be
 # fixed.
@@ -39,4 +46,9 @@ by_hand() {
     [ -n "$passed" ] && return
     echo "wrong   should be: $name. $1"
     drift=1 failed=1
+}
+
+# or_stop ends the script when nothing after this can work without what it wanted.
+or_stop() {
+    [ -n "$passed" ] || { [ -z "$check_only" ] && [ "$failed" = 0 ]; } || { echo "Stopping here."; exit 1; }
 }

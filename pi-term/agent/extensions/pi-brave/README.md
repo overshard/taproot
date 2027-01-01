@@ -23,11 +23,11 @@ One `browser` tool:
 - **Filter lists**: Brave's native ad engine (no extension). All non-country-specific
   lists from Brave's catalog are enabled in the persistent profile (see `seed-lists.ts`,
   already run). Re-run `bun run seed-lists.ts` if you want to pick up newly added lists.
-- **Stripped Brave**: `/etc/brave/policies/managed/pi-strip.json` disables Wallet,
+- **Stripped Brave**: `/etc/brave/policies/managed/policies.json` disables Wallet,
   Rewards, Leo/AI chat, Talk, VPN, News, P3A telemetry, stats pings, web discovery,
   local AI model, DevTools AI, default-browser checks, and Tor.
-- **The browser itself** is taproot's `claude-term/browser`, installed by
-  `pi-term/setup.sh` to `/usr/local/lib/pi-term/browser`. The extension runs its
+- **The browser itself** is taproot's `pi-term/browser`, put in
+  the image at `/usr/local/lib/pi-term/browser`. The extension runs its
   `browser start` before every call, and it stops after 5 minutes without use.
   `~/.cache/pi-browser/log` says why it won't start.
 

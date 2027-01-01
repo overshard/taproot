@@ -55,7 +55,7 @@ the way through, have the same tracks and look like the original in four places,
 and then it takes the original's place, which can't be undone. The quality is
 `--cq 25`, and a lower number looks better and makes a bigger file.
 
-It needs about 1GB of graphics memory, so run `stop-pi` first if the local model is
+It needs about 1GB of graphics memory, so run `pi-term stop` first if the local model is
 loaded.
 
 ## English only
@@ -76,7 +76,7 @@ doesn't touch subtitle files sitting next to a video, so delete those by hand.
 
 ## After adding a batch of things
 
-1. `stop-pi` in `pi-term` if the local model is loaded.
+1. `pi-term stop` if the local model is loaded.
 2. `shrink.sh` to see what's too big, then `shrink.sh --replace --all`.
 3. `english.js` to see what would go, then `english.js --apply`.
 
@@ -103,7 +103,7 @@ change.
   the guest Wi-Fi. `setup.sh --check` covers the rest.
 - New files don't show up: a fresh install may not watch the folders until it has
   scanned something. Run Dashboard > Libraries > Scan All Libraries once.
-- It stutters: `start-pi` in `pi-term` fills the graphics card, so a video that
+- It stutters: `pi-term` fills the graphics card, so a video that
   needs converting can fail while it's running.
 - Logs are in `C:\ProgramData\Jellyfin\Server\log`.
 - To update it, run `winget upgrade Jellyfin.Server` in an admin PowerShell.

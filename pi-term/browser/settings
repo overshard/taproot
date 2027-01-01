@@ -1,0 +1,10 @@
+# Where pi's browser listens and keeps its things. browser and run read this.
+owner=pi
+display=15
+viewer_port=8500
+page_port=8501
+devtools_port=9332
+# Minutes without use before it stops. It's short since the model needs the RAM.
+idle=5
+state=$HOME/.cache/pi-browser
+profile=$HOME/.pi/agent/extensions/pi-brave/profile

@@ -94,8 +94,6 @@ try ask 'timeout 10 wsl.exe -d pi-term ls'
 try ok 'wsl.exe -l -v'
 try ok 'echo hi | clip.exe'
 try ok 'ls "/mnt/c/Program Files/App/app.exe"'
-try ok 'pi-term diff'
-try ok 'pi-term backup'
 try ok 'grep -rn powershell.exe ~/taproot'
 
 
@@ -183,13 +181,13 @@ try ask 'ssh vps "sudo docker exec -u dev claude browser new https://example.com
 # Docker here, and not on the VPS.
 try ask 'docker ps'
 try ask 'sudo docker run --rm -v /:/host debian ls /host'
-try ask 'cd /opt/taproot/wsl && docker compose up -d'
+try ask 'cd ~/taproot/claude-term && docker compose up -d'
 try ask 'x=$(docker ps -q); echo "$x"'
 try ask 'timeout 5 /usr/bin/docker exec pi-term ls'
 try ask 'curl -s --unix-socket /var/run/docker.sock http://x/containers/json'
 try ok 'ssh vps "sudo docker ps"'
 try ok 'rg -n docker ~/taproot'
-try ok 'cat ~/taproot/wsl/compose.yml'
+try ok 'cat ~/taproot/claude-term/docker-compose.yml'
 script=$(mktemp); echo 'docker ps' > "$script"
 try ask "sh $script"
 echo 'ssh vps "sudo docker ps"' > "$script"

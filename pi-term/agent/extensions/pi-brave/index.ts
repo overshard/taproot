@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const EXT_DIR = dirname(fileURLToPath(import.meta.url));
 const SHOT_DIR = join(EXT_DIR, "shots");
 
-// setup.sh installs this from taproot's claude-term/browser. It runs one Brave for
+// The image has this from taproot's pi-term/browser. It runs one Brave for
 // every pi session, on a screen Isaac can open at VIEWER, and stops it when nobody
 // has used it for a while. The ports are in its settings file.
 const BROWSER = "/usr/local/lib/pi-term/browser/browser";

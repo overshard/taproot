@@ -11,8 +11,8 @@ There are three setups in here and they share the same dotfiles:
 | Setup | Where it runs | What it's for |
 |---|---|---|
 | [`claude`](containers/claude) | Docker on my VPS | Where the work happens. It has my code, notes and backups |
-| [`claude-term`](claude-term/README.md) | WSL on my desktop and laptop, Debian on my phone | A small Debian that reaches the VPS over WireGuard, for when I want a terminal or something broke |
-| [`pi-term`](pi-term/README.md) | WSL on my desktop | A local AI, pi with a Qwen4 model, locked away from the VPS, my home network and Windows |
+| [`claude-term`](claude-term/README.md) | Docker in WSL on my desktop and laptop, and my phone's terminal | A small Claude that helps with the device it's on, the VPS and my home server |
+| [`pi-term`](pi-term/README.md) | Docker in WSL on my desktop | A local AI, pi with a Qwen4 model, with no keys, drives or Windows programs |
 
 [`jellyfin`](jellyfin/README.md) is on the desktop too, but on Windows itself. It plays
 my movies and shows on the TVs.
@@ -22,10 +22,9 @@ my movies and shows on the TVs.
 - `claude` needs a Debian host with Docker CE, and WireGuard to reach it.
   [docs/recovery.md](docs/recovery.md) goes from an empty VPS to everything
   running again.
-- `claude-term` needs a bare Debian, plus a WireGuard config and ssh key the VPS
-  knows.
-- `pi-term` needs a claude-term on Windows with an NVIDIA card. It's tuned for an
-  RTX 3070 with 32GB of RAM and downloads about 34GB the first time.
+- `claude-term` needs WSL on Windows, or a bare Debian on the phone.
+- `pi-term` needs an NVIDIA card. It's tuned for an RTX 3070 with 32GB of RAM and
+  downloads about 34GB the first time.
 
 ## Running it
 
@@ -37,30 +36,53 @@ docker compose -f containers/claude/compose.yml up -d --build
 docker exec -it claude claude    # once, then /login
 ```
 
-`claude-term`, on the device. It only changes what's wrong, so it's also how I
-update one after a `git pull`, and `--check` shows what it would change:
+`claude-term` and `pi-term` are containers in one plain Debian in WSL, which has Docker
+and nothing else. Windows has the WireGuard tunnels, so there are none in here. To
+update all of it, and it only changes what's different:
 
 ```sh
-git clone https://github.com/overshard/taproot ~/taproot
-~/taproot/claude-term/setup.sh
+git -C ~/taproot pull
+~/taproot/setup.sh
 ```
 
-`pi-term`, from the desktop's claude-term, then `start-pi` inside it:
+Then `claude-term` or `pi-term` opens one, and `pi-term stop` stops it. The phone runs
+`claude-term/setup.sh` instead, see [its README](claude-term/README.md#the-phone).
+
+### A new Debian
+
+In PowerShell:
+
+```powershell
+wsl --install Debian --no-launch
+wsl -d Debian -u root
+```
+
+Then in there:
 
 ```sh
-pi-term build
+apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git sudo
+useradd -u 1000 -U -m -s /bin/bash isaac
+echo 'isaac ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/isaac
+su - isaac -c 'git clone https://github.com/overshard/taproot'
+su - isaac -c 'WSL_DISTRO_NAME=Debian taproot/setup.sh'
 ```
+
+It stops to have you run `wsl --terminate Debian` in PowerShell. Open it again with
+`wsl -d Debian` and run `~/taproot/setup.sh`. It prints an ssh key for the VPS and
+hestia, and once they have it `setup.sh` is happy.
 
 ## Layout
 
 ```
 taproot/
-├── containers/claude/   Dockerfile, compose file and the scripts inside it
-├── claude-term/         setup.sh and the scripts for reaching the VPS
-├── pi-term/             setup.sh, the firewall, and pi's settings and extensions
-├── backup/              restic for claude-term and pi-term on the desktop
-├── jellyfin/            setup.sh for Jellyfin on the desktop's Windows
+├── setup.sh             Debian in WSL: Docker, claude-term and pi-term
+├── steps.sh             the few words every setup.sh is written in
+├── claude-term/         the small Claude, for the desktop, laptop and phone
+├── pi-term/             the local AI on the desktop
+├── containers/claude/   the Claude on my VPS, where the work happens
 ├── dotfiles/            bash, git, tmux, nvim and Claude Code's config
+├── jellyfin/            Jellyfin on the desktop's Windows
+├── backup/              restic for the old claude-term and pi-term distros
 └── docs/                recovery, backups, alerts, the firewall and my notes vault
 ```
 

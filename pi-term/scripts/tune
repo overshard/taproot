@@ -3,8 +3,8 @@
 # tune
 #
 # Has Strata split the model for the desktop's RTX 3070 and save the preset the
-# session uses. wsl/setup.sh runs it as pi when there's no preset yet. It takes a few
-# minutes and 21GB, and starts the model once to do it.
+# session uses. The session runs it when there's no preset yet. It takes a few minutes
+# and 21GB, and starts the model once to do it.
 #
 # pcie-frac is set because Strata otherwise times the CPU on the first request, and
 # if anything else is busy right then it runs at about 60% speed until a restart.

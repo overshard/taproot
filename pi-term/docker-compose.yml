@@ -1,0 +1,47 @@
+# pi and its local model on the desktop, in Debian in WSL. ../setup.sh starts it.
+#
+# It's on the same network as everything else here, and pi has no permission prompts.
+# What holds it back is what's missing: no ssh key, no vault, no Windows drive or
+# program, and no Docker. Keep it that way.
+name: pi-term
+
+services:
+  pi-term:
+    build:
+      context: .
+    image: pi-term
+    container_name: pi-term
+    hostname: pi-term
+    # It waits here, and the pi-term command starts the model and pi.
+    command: [sleep, infinity]
+    init: true
+    restart: unless-stopped
+    cap_drop: [ALL]
+    # Only for root, which is how setup.sh gets in from Debian. pi has none of these.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    # seccomp.json is Docker's default with the three calls Brave's own sandbox needs,
+    # the same as orchard's browser.
+    security_opt: [no-new-privileges=true, "seccomp=seccomp.json"]
+    # WSL's graphics card.
+    devices: [/dev/dxg]
+    # Keeps the model file's cache from taking the RAM Windows needs. The large pages
+    # the model sits in don't count.
+    mem_limit: 12g
+    memswap_limit: 12g
+    shm_size: 512m
+    ulimits:
+      memlock: -1
+    ports:
+      # Its browser, to watch or to sign in to something.
+      - 127.0.0.1:8501:8501
+    volumes:
+      - home:/home/pi
+      - models:/opt/pi-term
+      - /home/isaac/taproot:/opt/taproot:ro
+      - /usr/lib/wsl:/usr/lib/wsl:ro
+
+volumes:
+  home:
+    name: pi-term-home
+  models:
+    name: pi-term-models

@@ -142,7 +142,7 @@ for file; do
     case $(video "$file" field_order) in tt | bb | tb | bt) echo "skipped  $name: it's interlaced"; continue ;; esac
 
     free=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | tr -d '\r')
-    [ "${free:-0}" -ge $vram ] || { fail "only ${free:-0} MiB of graphics memory is free, run stop-pi in pi-term first"; exit 1; }
+    [ "${free:-0}" -ge $vram ] || { fail "only ${free:-0} MiB of graphics memory is free, run pi-term stop first"; exit 1; }
     size=$(stat -c %s "$file")
     [ "$(df --output=avail -B1 $media | tail -1)" -gt $((size + spare)) ] || { fail "not enough room on E:"; continue; }
 

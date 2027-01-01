@@ -13,8 +13,8 @@
 #
 # Reading the drives, copying from them and normal work on the VPS don't ask. It also
 # looks inside a script Claude runs, but not at what that script runs in turn. It
-# catches what Claude would normally type and isn't a wall. setup.sh installs it as
-# root, so claude can't change it.
+# catches what Claude would normally type and isn't a wall. The Dockerfile installs it
+# as root, so Claude can't change it.
 #
 # Printing nothing leaves the decision to Claude Code's own rules.
 
@@ -210,7 +210,7 @@ ${part%%=*}=$value"
             case $file in -*) continue ;; /*) ;; *) file=$dir/$file ;; esac
             if [ -f "$file" ]; then script=$file; break; fi
         done ;;
-    pi-term | claude-vps | browser | wsl-backup | vault-pull | vault-push) ;;
+    claude-vps | unlock-vps | vault-pull | vault-push) ;;
     *)
         case $program in
         */*) script=$(expand "$program"); case $script in /*) ;; *) script=$dir/$script ;; esac ;;
@@ -234,7 +234,7 @@ ${part%%=*}=$value"
     ls | cat | head | tail | less | wc | file | stat | du | df | grep | egrep | rg | tree | diff | cmp | cut | uniq | tr | \
         awk | jq | strings | xxd | od | hexdump | sha256sum | md5sum | echo | printf | test | '[' | '[[' | cd | pushd | popd | pwd | \
         readlink | realpath | basename | dirname | ffprobe | mediainfo | wslpath | read | sleep | true | false | date | for | done | fi | \
-        exit | set | export | ssh | wsl-backup | pi-term | claude-vps | browser | column | id | which | type | mount | findmnt | '}' | '#'*) ;;
+        exit | set | export | ssh | claude-vps | column | id | which | type | mount | findmnt | '}' | '#'*) ;;
     # Only change a drive when they're told to.
     sort) has "$part" ' (-o|--output)' && changes=1 ;;
     sed) has "$part" ' (-[a-zA-Z]*i|--in-place)' && changes=1 ;;

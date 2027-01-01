@@ -2,206 +2,36 @@
 #
 # pi-term
 #
-# Looks after the pi-term distro from claude-term on the desktop.
+# pi and its local model in their container. Ctrl+b d leaves them running, and Ctrl+b c
+# opens a shell. Close GPU apps first, and stop it before gaming.
 #
-#   pi-term                    open it, the same as wsl -d pi-term
-#   pi-term backup             save it to Windows, see backup/wsl-backup
-#   pi-term backups            list the snapshots there are
-#   pi-term restore <id> <path>  put one file or folder back from a snapshot
-#   pi-term build              make it from nothing, with the backup if there is one
-#   pi-term rebuild            back up, delete it and build it again
-#   pi-term diff               show what pi changed in its extensions and AGENTS.md
-#   pi-term pull               copy those changes into this taproot worktree
-#
-# What comes out of it was written by a local AI, so it's only ever copied and
-# read here and never run.
+#   pi-term          open it, or go back to it
+#   pi-term stop     stop it
 
-set -u
+pi() { docker exec pi-term "$@"; }
+tmux="tmux -S /tmp/pi-session"
 
-distro=pi-term
-wsl=/mnt/c/Windows/System32/wsl.exe
-here=$(dirname "$(readlink -f "$0")")
-tmp=$(mktemp -d) || exit 1
-trap 'rm -rf "${tmp:?}"' EXIT
-trap 'exit 1' INT TERM HUP
-
-say() { echo "pi-term: $*"; }
-die() { say "$*" >&2; exit 1; }
-
-[ -x $wsl ] || die "this only works in claude-term on the desktop"
-
-# The restic repository, which wsl-backup in the distro reads and writes.
-backup=$(wslpath "$(head -n 1 "$here/../backup/where")")/pi-term
-
-# Runs a command in the distro as a user, with no shell of its own in between.
-as() { user=$1; shift; $wsl -d $distro -u "$user" --cd / -e "$@"; }
-
-# wsl.exe writes UTF-16, so the empty bytes come out.
-listed() { $wsl -l -q | tr -d '\0\r' | grep -qx $distro; }
-must_exist() { listed || die "there's no distro named $distro, run pi-term build"; }
-
-
-# ============================================================================
-# BACKUP
-#
-# restic runs in the distro, so this only starts it there.
-# ============================================================================
-
-wsl_backup() { as isaac /home/isaac/taproot/backup/wsl-backup "$@" </dev/null; }
-
-password_file=/home/isaac/.config/wsl-backup/password
-
-# Tries the password on the repository, from this side.
-opens() { printf '%s\n' "$1" | restic -r "$backup" --no-cache cat config >/dev/null 2>&1; }
-
-# Sets password, from the distro if it's still there or by asking.
-find_password() {
-    password=
-    ! listed || password=$(as isaac cat $password_file </dev/null 2>/dev/null)
-    [ -n "$password" ] && opens "$password" && return
-    [ -t 0 ] && [ -t 1 ] || die "the backup needs its password, so run this yourself in a terminal"
-    echo "Paste the backup's password from Bitwarden, in \"Secure Note -- WSL Backup pi-term\"."
-    echo "It won't show."
-    tty=$(stty -g)
-    trap 'stty "$tty"; exit 1' INT TERM HUP
-    stty -echo
-    read -r password
-    stty "$tty"
-    trap 'exit 1' INT TERM HUP
-    password=$(printf '%s' "$password" | tr -d '\r')
-    opens "$password" || die "that isn't the password, so nothing was changed"
+# The model's experts sit in 16.27GB of 2MB pages, and without them it runs at about 60%
+# speed. Every WSL distro shares the kernel, so they're given back when it stops.
+large_pages() {
+    sudo -n sh -c "sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; echo $1 > /proc/sys/vm/nr_hugepages"
 }
 
-
-# ============================================================================
-# BUILD
-# ============================================================================
-
-do_build() {
-    ! listed || die "$distro is already there. Use pi-term rebuild to replace it"
-    mkdir -p "$backup" || die "couldn't make $backup"
-    [ ! -f "$backup/config" ] || [ -n "${password:-}" ] || find_password
-
-    say "installing Debian"
-    $wsl --install Debian --name $distro --no-launch | tr -d '\0'
-    listed || die "Debian didn't install"
-
-    # wsl.conf goes in before anything else runs, and isaac is like claude-term's.
-    as root sh -c 'cat > /etc/wsl.conf' < "$here/files/wsl.conf" || die "couldn't write wsl.conf"
-    as root sh -c 'set -e
-        id isaac >/dev/null 2>&1 || useradd -u 1000 -U -m -s /bin/bash isaac
-        export DEBIAN_FRONTEND=noninteractive
-        apt-get update -qq && apt-get full-upgrade -y -qq && apt-get install -y -qq --no-install-recommends git sudo ca-certificates
-        echo "isaac ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/isaac && chmod 440 /etc/sudoers.d/isaac
-        install -d -o isaac -g isaac /opt/pi-term' </dev/null || die "couldn't set up Debian"
-    $wsl --terminate $distro >/dev/null
-
-    # taproot comes from here and not GitHub, so it's the version in front of you.
-    say "copying taproot over"
-    git -C "$here" bundle create -q "$tmp/taproot.bundle" HEAD || die "couldn't pack taproot"
-    as isaac sh -c 'set -e; cd ~; cat > .taproot.bundle; git init -q -b main taproot; cd taproot
-        git fetch -q ../.taproot.bundle HEAD; git reset -q --hard FETCH_HEAD; rm ../.taproot.bundle
-        git remote add origin https://github.com/overshard/taproot
-        git config branch.main.remote origin; git config branch.main.merge refs/heads/main' < "$tmp/taproot.bundle" || die "couldn't copy taproot"
-
-    # The model and keys go back first, so setup.sh has them. pi's own files need
-    # the pi user it makes, and then it runs again to check what came back.
-    if [ -f "$backup/config" ]; then
-        printf '%s\n' "$password" | as isaac sh -c "umask 077; mkdir -p \"\$(dirname $password_file)\" && cat > $password_file && touch \"\$(dirname $password_file)/saved\"" ||
-            die "couldn't put the backup's password in $distro"
-        say "restoring the model and settings"
-        wsl_backup put-back || die "the restore failed. The backup is still there"
-        setup_there || die "setup.sh had trouble, run it again inside $distro and then wsl-backup put-back"
-        say "restoring pi's files"
-        # The second one is how setup.sh tells pi's edits from an old version.
-        wsl_backup put-back /home/pi && wsl_backup put-back /etc/pi-term/installed ||
-            die "couldn't restore pi's files. The backup is still there"
-        setup_there || say "see what setup.sh said above. Extensions pi changed are fine and can wait"
-    else
-        setup_there || die "setup.sh had trouble, run it again inside $distro"
+case ${1:-} in
+"")
+    if ! pi $tmux has-session -t pi 2>/dev/null; then
+        echo "Starting the model and pi..."
+        large_pages 8330
+        pages=$(cat /proc/sys/vm/nr_hugepages)
+        [ "$pages" -ge 8330 ] || { echo "Only $pages of 8330 large pages were free, so it will be slow."; sleep 5; }
+        pi /opt/taproot/pi-term/scripts/session || exit 1
     fi
-    say "built. Open it with wsl -d $distro and type start-pi"
-}
-
-setup_there() { as isaac /home/isaac/taproot/pi-term/setup.sh </dev/null; }
-
-do_rebuild() {
-    [ -t 0 ] && [ -t 1 ] || die "run this yourself in a terminal, since it deletes the distro"
-    if listed; then
-        as isaac /home/isaac/taproot/backup/wsl-backup saved </dev/null ||
-            die "save the backup's password in Bitwarden first, with wsl-backup password in $distro"
-        find_password
-        if ! wsl_backup save; then
-            printf 'The backup failed. Type old to go on with the last good one: '
-            read -r answer
-            [ "$answer" = old ] || die "nothing was changed"
-        fi
-        RESTIC_PASSWORD=$password restic -r "$backup" --no-cache ls latest /opt/pi-term/models 2>/dev/null | grep -q 'gguf$' ||
-            die "the last snapshot has no model in it, so nothing was changed"
-        [ -z "$(show_diff)" ] || say "pi has changes that aren't in taproot. They're in the backup and come back with it"
-        say "this deletes the $distro distro and puts it back from the backup."
-        say "What backup/pi-term.skip leaves out is gone, like downloads and Strata's saved conversations."
-        printf 'Type %s to go on: ' $distro
-        read -r answer
-        [ "$answer" = $distro ] || die "nothing was changed"
-        $wsl --unregister $distro | tr -d '\0'
-    fi
-    do_build
-}
-
-
-# ============================================================================
-# PI'S CHANGES
-#
-# The same files setup.sh compares, and never links.
-# ============================================================================
-
-fetch_agent() {
-    as pi sh -c 'cd ~/.pi/agent && find AGENTS.md extensions \( -name node_modules -o -name profile -o -name shots -o -name .git -o -name .peek-staging \) -prune \
-        -o -type f ! -name state.json ! -name "registry.json*" ! -name ".ext-instance-*" -print0 | tar cf - --null -T -' </dev/null > "$tmp/agent.tar"
-    mkdir -p "$tmp/pi" "$tmp/taproot"
-    tar xf "$tmp/agent.tar" -C "$tmp/pi" --no-same-owner --no-same-permissions || die "couldn't read pi's files"
-    # A link could point anywhere, so it's named here and never copied.
-    as pi sh -c 'cd ~/.pi/agent && find AGENTS.md extensions \( -name node_modules -o -name profile -o -name .git \) -prune -o -type l -print' </dev/null |
-        tr -d '\033' | sed 's/^/pi-term: skipped a link, /' >&2
-    cp -r "$1/agent/AGENTS.md" "$1/agent/extensions" "$tmp/taproot/"
-}
-
-# Escape characters come out, so nothing in a file can play tricks on a terminal.
-show_diff() {
-    fetch_agent "$here"
-    (cd "$tmp" && git --no-pager diff --no-index --no-color --no-ext-diff taproot pi | tr -d '\033')
-}
-
-do_pull() {
-    top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -d "$top/pi-term/agent" ] || die "run this from a taproot worktree"
-    [ "$(git rev-parse --absolute-git-dir)" != "$(realpath "$(git rev-parse --git-common-dir)")" ] || die "run this from a worktree and not the main checkout"
-    [ -z "$(git -C "$top" status --porcelain pi-term/agent)" ] || die "pi-term/agent has changes that aren't committed"
-    fetch_agent "$top/pi-term"
-    [ -f "$tmp/pi/AGENTS.md" ] && [ -d "$tmp/pi/extensions" ] || die "pi's AGENTS.md or extensions are missing, so nothing was copied"
-    # git has every file this removes, since nothing there was uncommitted.
-    git -C "$top" rm -rq --cached pi-term/agent/AGENTS.md pi-term/agent/extensions
-    rm -rf "${top:?}/pi-term/agent/AGENTS.md" "${top:?}/pi-term/agent/extensions"
-    cp -r "$tmp/pi/AGENTS.md" "$tmp/pi/extensions" "$top/pi-term/agent/"
-    git -C "$top" add pi-term/agent
-    # Tells setup.sh that these were taken, so it can put the reviewed ones back.
-    (cd "$tmp/pi" && find AGENTS.md extensions -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum) |
-        as root sh -c 'cat > /etc/pi-term/installed'
-    git -C "$top" status --short pi-term/agent
-    say "review these before committing. Then update taproot in $distro and run setup.sh there"
-}
-
-
-case "${1:-}" in
-"") must_exist; rmdir "$tmp"; exec $wsl -d $distro --cd '~' ;;
-backup) must_exist; wsl_backup save ;;
-backups) must_exist; wsl_backup list ;;
-# For the hook in Claude's settings.
-backup-daily) listed || exit 0; wsl_backup daily ;;
-restore) must_exist; [ -n "${3:-}" ] || die "say which snapshot and path, see pi-term backups"; wsl_backup put-back "$2" "$3" ;;
-build) do_build ;;
-rebuild) do_rebuild ;;
-diff) must_exist; show_diff ;;
-pull) must_exist; do_pull ;;
-*) sed -n '/^#   pi-term/,/^#$/s/^#   //p' "$0"; exit 2 ;;
+    exec docker exec -it pi-term $tmux attach -t pi ;;
+stop)
+    pi /usr/local/lib/pi-term/browser/browser stop
+    pi strata launch --stop --preset qwen4-heretic
+    pi $tmux kill-server 2>/dev/null
+    large_pages 0
+    echo "Stopped." ;;
+*) sed -n 's/^#   //p' "$0" >&2; exit 2 ;;
 esac

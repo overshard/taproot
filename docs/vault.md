@@ -22,7 +22,7 @@ Journals are append only, but sonnet has used Write on a whole day and wiped it,
 
 Before it commits, `vault-claude.sh` still checks the journals, and any that lost more than 5 lines are put back from git, a `guard restored` line goes in the log, and the run fails so the scribe files that part again next time. Untracked files that aren't `.md` get deleted, since it has left temp files like `2026-11-24.md.new` behind before.
 
-Each claude-term gets journaled too. `claude-term/vault-push` is its PreCompact and SessionEnd hook, and it copies the session's transcript over ssh into `~/.claude/state/vault-inbox/` here and starts the scribe on it. The sweep reads that directory as well, so a push that the scribe missed still gets picked up that night.
+Each claude-term gets journaled too. `claude-term/scripts/vault-push` is its PreCompact and SessionEnd hook, and it copies the session's transcript over ssh into `~/.claude/state/vault-inbox/` here and starts the scribe on it. The sweep reads that directory as well, so a push that the scribe missed still gets picked up that night.
 
 ## Transcripts
 

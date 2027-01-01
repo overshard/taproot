@@ -4,8 +4,7 @@
 //
 // Drive the Brave at browser.bythewood.me from this container, over the
 // DevTools port on the orchard-browser network. Every click and key is a real
-// input event, and Isaac sees the same window through the site. The desktop's
-// claude-term/browser runs it too, against its own Brave.
+// input event, and Isaac sees the same window through the site.
 //
 //   browser tabs                     list the open tabs
 //   browser new [url]                open a tab and print its id

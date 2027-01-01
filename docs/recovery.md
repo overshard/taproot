@@ -125,7 +125,7 @@ sudo systemctl daemon-reload
 ```
 
 After that `sudo systemctl start srv.mount` asks for the passphrase, mounts
-`/srv` and starts both, which is all `claude-term/unlock-vps` does. Containerd's
+`/srv` and starts both, which is all `claude-term/scripts/unlock-vps` does. Containerd's
 root is `root = "/srv/containerd"` in `/etc/containerd/config.toml`.
 
 **NOTE:** the file takes its 32G whether `/srv` is full or not, which leaves

@@ -8,7 +8,7 @@ Change code here in a git worktree with EnterWorktree and not in the main checko
 
 - Commit in the worktree, then rebase on `main`, fast-forward `main` to it, push from the main checkout and remove the worktree and its branch.
 - A worktree has no ignored files like `.env`, so build and deploy from the main checkout after merging.
-- Don't run `claude-term/setup.sh` without `--check` from a worktree, since it would link home to files that go away with it. `--check` reports those links as drift there, which is expected.
+- Don't run a `setup.sh` without `--check` from a worktree, since it would link home to files that go away with it.
 
 ## The claude container
 
@@ -34,33 +34,22 @@ Claude maintains the host from inside the container with `on-host`, which runs a
 
 There's no browser in the container. `browser` in `containers/claude/scripts` drives the Brave that orchard runs at browser.bythewood.me, over DevTools on the `orchard-browser` network, and the browser skill in `dotfiles/claude/skills` says how. The container isn't on that network after a recreate, so run `sudo docker network connect orchard-browser claude` once it's back. The firewall lines that keep that Brave off private addresses are in `docs/firewall.md`.
 
-## claude-term
+## claude-term and pi-term
 
-Desktop WSL, laptop WSL and the phone each have a claude-term, a thin client of the VPS set up by `claude-term/setup.sh`, with WireGuard, ssh and a read-only copy of the vault.
+Both are containers in one plain Debian in WSL, and each has its own folder with its `Dockerfile`, `docker-compose.yml`, `setup.sh` and the command of the same name. The `setup.sh` at the top installs Docker, builds and starts them, and runs each one's own `setup.sh` in it for its home. `steps.sh` is the words they all use. Windows has the WireGuard tunnels, so neither has any network setup.
 
-`setup.sh` looks after the system and `home.sh` after home, with the words they share in `steps.sh`. On the desktop Claude runs as the `claude` user with ID 1600, and `claude-term/claude` has its firewall, tunnel and session. `setup.sh` runs `home.sh` again as `claude`, from `/home/claude/taproot`, so nothing `claude` can edit is ever run as `isaac` or root. Keep it that way.
-
-- Test a firewall change by cutting the tunnel during a download and counting what leaves `eth0`.
-- `setup.sh` run by `claude` only does `home.sh`.
-- `claude-term/claude/ask-first` decides what Claude asks about before it does it. Run `ask-first.test` after a change and add a line to it for every new case.
-- `claude-term/browser` is the `claude` user's Brave. Only `page.js` faces Windows, so any change to it has to keep refusing another site's Host and Origin. It shares `containers/claude/scripts/browser.js` with the VPS, and `pi-term` installs the same scripts for pi with `pi-term/files/browser-settings`. After a change test both.
-
-## wsl
-
-The Debian distro that replaces the two separate ones, with claude-term and pi-term as containers. `wsl/README.md` says how. `claude-term/home.sh` is shared with the phone, and `pi-term/home.sh` runs as root inside its container and does everything in `/home/pi` as pi. Neither has a firewall of its own. pi-term never gets an ssh key, a Windows drive, a Windows program or Docker.
-
-## pi-term
-
-The desktop's WSL distro for local AI, set up by `pi-term/setup.sh` and looked after from `claude-term` with `pi-term/pi-term`. `pi-term/README.md` explains the two users, the firewall and the backups.
-
-- Everything under `pi-term/agent` was written by a local AI and reviewed here. When reviewing a `pi-term pull`, look for secrets, personal details (this repo is public), network calls and anything reaching outside `/home/pi`.
-- Never run pi's code, tests included, anywhere but as the `pi` user in `pi-term`, since `claude-term` has the VPS keys.
-- Read and write `/home/pi` only as `pi`, never as `isaac` or root, so a link in there can't lead somewhere else.
-- `pi-term rebuild` deletes the distro, so it only works for Isaac at a terminal.
+- Programs go in the `Dockerfile`. Settings, scripts and dotfiles go through `setup.sh` into the home volume, so they don't need a build.
+- The phone has no Docker and runs `claude-term/setup.sh` itself, which starts with `claude-term/phone`. Keep what's only for the phone in there.
+- claude-term stays small. A browser, bun, uv and anything for building code belong to the Claude on the server.
+- `claude-term/scripts/ask-first` decides what Claude asks about before it does it. Run `ask-first.test` after a change and add a line to it for every new case.
+- Never give pi-term an ssh key, the vault, a Windows drive, a Windows program or Docker. It has no permission prompts, so what's missing is what holds it back.
+- Everything under `pi-term/agent` was written by a local AI and reviewed here. When reviewing its changes, look for secrets, personal details (this repo is public), network calls and anything reaching outside `/home/pi`. Never run any of it outside the container.
+- Read and write `/home/pi` only as `pi`, never as root, so a link in there can't lead somewhere else.
+- `pi-term/browser/page.js` is the only part of pi's browser that faces Windows, so any change to it has to keep refusing another site's Host and Origin.
 
 ## backup
 
-`backup/wsl-backup` saves `claude-term` and `pi-term` on the desktop to `D:\wsl-backups` with restic, and `backup/README.md` has the rest. Never print or read its password, and leave `wsl-backup password` and a rebuild to Isaac at a terminal. The VPS's own backups are separate, see `docs/backups.md`.
+`backup/wsl-backup` is for the old `claude-term` and `pi-term` distros and doesn't cover the containers yet. It saves them to `D:\wsl-backups` with restic, and `backup/README.md` has the rest. Never print or read its password, and leave `wsl-backup password` and a rebuild to Isaac at a terminal. The VPS's own backups are separate, see `docs/backups.md`.
 
 ## jellyfin
 

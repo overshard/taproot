@@ -2,246 +2,33 @@
 #
 # setup.sh
 #
-# Sets up a bare Debian 13 in WSL as pi-term, a locked down place to run a local
-# AI (Qwen4 on Strata, with pi), and keeps it that way. Run it as isaac inside
-# pi-term. The AI runs as its own user, pi, which has no sudo.
+# What lives in pi-term's volumes: the model, bun, uv, pi, Strata, and pi's settings
+# and extensions. The setup.sh above this folder runs it as root inside the
+# container, and it does everything in /home/pi as pi. The Dockerfile has the programs pi can't change.
 #
-#   pi-term/setup.sh           fix whatever has drifted
-#   pi-term/setup.sh --check   only report drift, exits 1 if there is any
+#   setup.sh           fix whatever has drifted
+#   setup.sh --check   only report drift, exits 1 if there is any
 #
-# The steps read the same way as claude-term/setup.sh, which explains them:
-#
-#   step "what should be true"
-#   check 'command that succeeds if it already is'
-#   fix 'command that makes it true'
-#
-# Files that are already in /opt/pi-term with the right checksum aren't
-# downloaded, which is how a restore from the backup works.
+# Files that are already in /opt/pi-term with the right checksum aren't downloaded.
 
 set -u
 
-
-# ============================================================================
-# HOW IT WORKS
-# ============================================================================
-
 check_only=
-[ "${1:-}" = --check ] && check_only=1 && shift
-[ $# = 0 ] || { grep '^#   pi-term' "$0" | sed 's/^# *//' >&2; exit 2; }
+[ "${1:-}" = --check ] && check_only=1
 
-drift=0 failed=0
-
-step() { name=$1; }
-
-check() {
-    test=$1
-    if eval "$1" >/dev/null 2>&1; then
-        passed=1
-        [ -t 1 ] && echo "ok      $name"
-    else
-        passed=
-    fi
-}
-
-fix() {
-    [ -n "$passed" ] && return
-    if [ -n "$check_only" ]; then
-        echo "drift   should be: $name"
-        drift=1
-    else
-        echo "fixing  $name"
-        eval "$1" && eval "$test" >/dev/null 2>&1 || { echo "failed  $name"; failed=1; }
-    fi
-}
-
-by_hand() {
-    [ -n "$passed" ] && return
-    echo "wrong   should be: $name. $1"
-    drift=1 failed=1
-}
-
-# Nothing after this can work without what this step wanted.
-or_stop() { [ -n "$passed" ] || [ "$failed" = 0 ] || { echo "Stopping here."; exit 1; }; }
-
-# Puts a file from the repo somewhere only root can write.
-root_file() { sudo -n install -D -m "$1" "$2" "$3"; }
-
-# Without these Strata replaces its engine with the newest one on its own.
-strata_env="STRATA_UPDATE_FEED=/opt/pi-term/strata STRATA_UPDATE_CHECK=0 STRATA_FEED_MODELS=0"
-
-# Runs a command as pi, in its home. Everything in /home/pi is read and written
-# this way and never as isaac or root, so a link pi made can't lead them anywhere.
-as_pi() {
-    sudo -n -H -u pi env -C /home/pi SHELL=/bin/bash $strata_env \
-        PATH=/home/pi/.local/bin:/home/pi/.bun/bin:/usr/local/bin:/usr/bin:/bin:/usr/lib/wsl/lib \
-        sh -c "$1"
-}
+[ "$(id -u)" = 0 ] && [ -f /.dockerenv ] && [ "$(id -u pi 2>/dev/null)" = 1500 ] ||
+    { echo "This only runs inside the pi-term container. Run ~/taproot/setup.sh in Debian." >&2; exit 1; }
 
 cd "$(dirname "$0")/.." || exit 1
-repo=$PWD
 
-# This changes wsl.conf and users, so it must never run in another distro.
-if [ "${WSL_DISTRO_NAME:-}" != pi-term ]; then
-    echo "This only runs inside the WSL distro named pi-term, and this is ${WSL_DISTRO_NAME:-not WSL}." >&2
-    exit 1
-fi
-[ "$(id -un)" != root ] || { echo "Run this as isaac, not root." >&2; exit 1; }
+. ./steps.sh
 
-
-# ============================================================================
-# SYSTEM
-# ============================================================================
-
-step "sudo works without a password"
-check 'sudo -n true'
-by_hand "See the README"
-or_stop
-
-# Turns off the Windows drives and Windows programs.
-step "wsl.conf keeps Windows out"
-check 'cmp pi-term/files/wsl.conf /etc/wsl.conf'
-fix 'root_file 644 pi-term/files/wsl.conf /etc/wsl.conf'
-
-step "wsl.conf is in use"
-check '[ "$(hostname)" = pi-term ] && ! findmnt -t 9p,drvfs,virtiofs -no TARGET | grep "^/mnt/" && [ -d /run/systemd/system ]'
-by_hand "Run wsl --terminate pi-term from Windows, open it again and run setup.sh again"
-or_stop
-
-step "timezone is New York"
-check '[ "$(timedatectl show -p Timezone --value)" = America/New_York ]'
-fix 'sudo -n timedatectl set-timezone America/New_York'
-
-step "journald is capped at 50MB"
-check 'cmp claude-term/files/journald.conf /etc/systemd/journald.conf.d/50-pi-term.conf'
-fix 'root_file 644 claude-term/files/journald.conf /etc/systemd/journald.conf.d/50-pi-term.conf &&
-     sudo -n systemctl restart systemd-journald'
-
-
-# ============================================================================
-# PACKAGES
-# ============================================================================
-
-step "apt doesn't install recommends"
-check 'cmp claude-term/files/apt.conf /etc/apt/apt.conf.d/99pi-term'
-fix 'root_file 644 claude-term/files/apt.conf /etc/apt/apt.conf.d/99pi-term'
-
-step "apt never installs a kernel"
-check 'cmp claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
-fix 'root_file 644 claude-term/files/no-kernel.pref /etc/apt/preferences.d/no-kernel'
-
-# To add a package, add it to this list.
-for package in ca-certificates curl fd-find ffmpeg fonts-liberation fonts-noto-color-emoji fonts-noto-core git jq less neovim nftables openbox procps python3 qbittorrent-nox ripgrep tmux tree unzip wireguard-tools x11-xserver-utils xz-utils; do
-    step "$package is installed"
-    check 'dpkg-query -W -f="\${db:Status-Abbrev}" $package | grep "^ii"'
-    fix 'sudo -n apt-get update -qq && sudo -n apt-get install -y -qq $package'
-done
-
-
-# ============================================================================
-# THE PI USER
-#
-# Its user ID is what the firewall goes by. WSL distros share one network, so it
-# can't be 1000, which is isaac here and in claude-term.
-# ============================================================================
-
-step "there's a pi user with ID 1500"
-check '[ "$(id -u pi)" = 1500 ]'
-fix 'sudo -n useradd -u 1500 -U -m -s /bin/bash pi && sudo -n passwd -q -l pi'
-or_stop
-
-step "pi has no groups of its own to lean on"
-check '[ "$(id -nG pi)" = pi ]'
-fix 'sudo -n usermod -G "" pi'
-
-# These would be more user IDs for it, and the firewall only knows the one.
-step "pi has no spare user IDs"
-check '! grep "^pi:" /etc/subuid /etc/subgid'
-fix 'sudo -n sed -i "/^pi:/d" /etc/subuid /etc/subgid'
-
-# isaac can look in /home/pi, which is how files come out through Explorer. pi
-# can't look in /home/isaac.
-step "pi can't open /home/isaac"
-check '[ "$(stat -c %a ~)" = 700 ]'
-fix 'chmod 700 ~'
-
-step "isaac can read /home/pi"
-check '[ "$(stat -c %a /home/pi)" = 750 ] && id -nG "$(id -un)" | grep -w pi'
-fix 'sudo -n chmod 750 /home/pi && sudo -n usermod -aG pi "$(id -un)"'
-
-# The rules are for user ID 1500 only, since they load for every distro.
-step "the firewall rules are in place"
-check 'cmp pi-term/files/firewall.nft /etc/pi-term/firewall.nft'
-fix 'root_file 644 pi-term/files/firewall.nft /etc/pi-term/firewall.nft &&
-     sudo -n systemctl try-reload-or-restart pi-firewall 2>/dev/null; true'
-
-for unit in pi-firewall pi-vpn pi-session; do
-    step "$unit.service is in place"
-    check 'cmp pi-term/files/$unit.service /etc/systemd/system/$unit.service'
-    fix 'root_file 644 pi-term/files/$unit.service /etc/systemd/system/$unit.service &&
-         sudo -n systemctl daemon-reload'
-done
-
-step "the session script is in place"
-check 'cmp pi-term/files/session /usr/local/lib/pi-term/session'
-fix 'root_file 755 pi-term/files/session /usr/local/lib/pi-term/session'
-
-step "the firewall is on and starts at boot"
-check 'systemctl is-enabled pi-firewall && systemctl is-active pi-firewall && sudo -n nft list table inet pi_term | grep "skuid 1500 oifname"'
-fix 'sudo -n systemctl enable -q pi-firewall && sudo -n systemctl restart pi-firewall'
-or_stop
-
-
-# The external drive was here until it moved to hestia, the home server. The unmount
-# fails while something is using it, like qBittorrent moving a file.
-step "the external drive isn't mounted any more"
-check '! [ -e /etc/systemd/system/srv-media.mount ] && ! findmnt /srv/media'
-fix '{ ! findmnt /srv/media >/dev/null || sudo -n systemctl stop srv-media.mount; } && ! findmnt /srv/media >/dev/null &&
-     { sudo -n systemctl disable -q srv-media.mount 2>/dev/null; sudo -n rm -f /etc/systemd/system/srv-media.mount; } &&
-     sudo -n systemctl daemon-reload'
-
-# The one Windows folder pi can use, see the unit. It has to exist in Windows first.
-step "srv-incoming.mount is in place"
-check 'cmp pi-term/files/srv-incoming.mount /etc/systemd/system/srv-incoming.mount'
-fix 'root_file 644 pi-term/files/srv-incoming.mount /etc/systemd/system/srv-incoming.mount &&
-     sudo -n systemctl daemon-reload && sudo -n systemctl try-restart srv-incoming.mount'
-
-step "D:\\\\Incoming is at /srv/incoming and mounts at boot"
-check 'systemctl is-enabled srv-incoming.mount && findmnt -no FSROOT,OPTIONS /srv/incoming | grep "path=D:.Incoming;" && as_pi "[ -w /srv/incoming ]"'
-fix 'sudo -n systemctl enable -q srv-incoming.mount && sudo -n systemctl restart srv-incoming.mount'
-
-step "qBittorrent only uses Mullvad, downloads to /srv/incoming and finishes in /srv/incoming/Done"
-check 'as_pi "python3 - --check" < pi-term/files/qbittorrent.py'
-fix 'as_pi "python3 -" < pi-term/files/qbittorrent.py'
-
-
-# ============================================================================
-# MULLVAD
-#
-# Everything pi does goes through a plain WireGuard tunnel to Mullvad, and
-# firewall.nft drops whatever doesn't. Nobody else uses it. The config has a
-# private key, so isaac saves it by hand and it's never in the repo.
-# ============================================================================
-
-vpnconf=$HOME/.config/wireguard/mullvad.conf
-
-step "there's a Mullvad config only isaac can read"
-check 'grep -q "^PrivateKey *= *." "$vpnconf" && [ "$(stat -c %a "$vpnconf")" = 600 ]'
-by_hand "pi has no internet without it. See Mullvad in the README, then run setup.sh again"
-or_stop
-
-step "the tunnel script is in place"
-check 'cmp pi-term/files/vpn /usr/local/lib/pi-term/vpn'
-fix 'root_file 755 pi-term/files/vpn /usr/local/lib/pi-term/vpn &&
-     sudo -n systemctl try-restart pi-vpn'
-
-step "the tunnel is up and starts at boot"
-check 'systemctl is-enabled pi-vpn && systemctl is-active pi-vpn && [ -d /sys/class/net/wg-pi ]'
-fix 'sudo -n systemctl enable -q pi-vpn && sudo -n systemctl restart pi-vpn'
-
-step "pi comes out at Mullvad"
-check 'as_pi "curl -fsS -m 10 https://am.i.mullvad.net/connected" | grep "^You are connected"'
-fix 'sudo -n systemctl restart pi-vpn'
-or_stop
+# Runs a command as pi, in its home. Everything in /home/pi is read and written
+# this way and never as root, so a link pi made can't lead it anywhere.
+as_pi() {
+    setpriv --reuid=pi --regid=pi --clear-groups --inh-caps=-all \
+        env -C /home/pi HOME=/home/pi USER=pi LOGNAME=pi sh -c "$1"
+}
 
 
 # ============================================================================
@@ -252,11 +39,6 @@ or_stop
 # ============================================================================
 
 store=/opt/pi-term
-
-step "$store is isaac's"
-check '[ -O $store ] && [ -d $store ]'
-fix 'sudo -n install -d -o "$(id -un)" -g "$(id -gn)" $store'
-or_stop
 
 stamp() { echo "$sha $(stat -c '%s %Y' "$store/$file")"; }
 good() { echo "$sha  $1" | sha256sum -c --status; }
@@ -291,42 +73,8 @@ or_stop
 # ============================================================================
 # PROGRAMS
 #
-# Brave and its viewer for the whole distro, and bun, uv, pi and Strata in pi's own home.
+# bun, uv, pi and Strata, in pi's own home.
 # ============================================================================
-
-step "apt trusts Brave's key"
-check 'cmp $store/tools/brave-browser-archive-keyring.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg'
-fix 'root_file 644 $store/tools/brave-browser-archive-keyring.gpg /usr/share/keyrings/brave-browser-archive-keyring.gpg'
-
-step "Brave is installed"
-check 'dpkg-query -W -f="\${db:Status-Abbrev}" brave-browser | grep "^ii"'
-fix 'root_file 644 pi-term/files/brave.list /etc/apt/sources.list.d/brave-browser-release.list &&
-     sudo -n apt-get update -qq && sudo -n apt-get install -y -qq brave-browser'
-
-step "Brave's extras are turned off"
-check 'cmp pi-term/files/brave-policy.json /etc/brave/policies/managed/pi-strip.json'
-fix 'root_file 644 pi-term/files/brave-policy.json /etc/brave/policies/managed/pi-strip.json'
-
-kasm_version=1.5.2
-step "KasmVNC $kasm_version is installed"
-check 'dpkg-query -W -f="\${db:Status-Abbrev} \${Version}" kasmvncserver | grep "^ii *$kasm_version"'
-fix 'sudo -n apt-get install -y -qq $store/tools/kasmvncserver_debian_trixie_${kasm_version}_amd64.deb'
-
-# The same scripts as Claude's browser in claude-term, with pi's own settings. Copies
-# owned by root, since pi can't read isaac's taproot.
-for script in run browser page.js; do
-    step "the browser's $script is in place"
-    check 'cmp claude-term/browser/$script /usr/local/lib/pi-term/browser/$script'
-    fix 'root_file 755 claude-term/browser/$script /usr/local/lib/pi-term/browser/$script'
-done
-
-step "the browser's window settings are in place"
-check 'cmp claude-term/browser/rc.xml /usr/local/lib/pi-term/browser/rc.xml'
-fix 'root_file 644 claude-term/browser/rc.xml /usr/local/lib/pi-term/browser/rc.xml'
-
-step "the browser is set up as pi's"
-check 'cmp pi-term/files/browser-settings /usr/local/lib/pi-term/browser/settings'
-fix 'root_file 644 pi-term/files/browser-settings /usr/local/lib/pi-term/browser/settings'
 
 step "pi has bun"
 check 'as_pi "[ -x ~/.bun/bin/bun ] && [ -x ~/.local/bin/node ] && [ -x ~/.local/bin/bun ]"'
@@ -366,7 +114,7 @@ or_stop
 # PI'S SETTINGS AND EXTENSIONS
 #
 # AGENTS.md and the extensions are pi's to edit, and pi-term diff and pull in
-# claude-term bring the edits out for review. /etc/pi-term/installed remembers
+# claude-term bring the edits out for review. /opt/pi-term/installed remembers
 # what was put there last, which is how an edit is told from an old version.
 # ============================================================================
 
@@ -380,18 +128,18 @@ pi_tree() { as_pi "cd ~/.pi/agent 2>/dev/null && $tree"; }
 install_agent() {
     new=$(mktemp) || return 1
     repo_tree | cut -c67- > "$new"
-    cut -c67- /etc/pi-term/installed 2>/dev/null | grep -vxFf "$new" |
+    cut -c67- /opt/pi-term/installed 2>/dev/null | grep -vxFf "$new" |
         as_pi 'mkdir -p ~/.pi/agent && cd ~/.pi/agent && xargs -r -d "\n" rm -f --'
     tar cf - -C pi-term/agent -T "$new" | as_pi 'tar xf - -C ~/.pi/agent --no-same-permissions'
     rm -f "${new:?}"
-    repo_tree | sudo -n tee /etc/pi-term/installed >/dev/null
+    repo_tree > /opt/pi-term/installed
 }
 
 step "pi has the reviewed AGENTS.md and extensions"
 check '[ "$(repo_tree)" = "$(pi_tree)" ]'
 now=$(pi_tree)
-if [ -z "$passed" ] && [ -n "$now" ] && [ "$now" != "$(cat /etc/pi-term/installed 2>/dev/null)" ]; then
-    by_hand "pi changed some, so they were left alone. See them with pi-term diff in claude-term"
+if [ -z "$passed" ] && [ -n "$now" ] && [ "$now" != "$(cat /opt/pi-term/installed 2>/dev/null)" ]; then
+    by_hand "pi changed some, so they were left alone. Compare /home/pi/.pi/agent with pi-term/agent"
 else
     fix 'install_agent'
 fi
@@ -432,7 +180,7 @@ step "the extensions' tests can find pi's packages"
 check 'as_pi "[ ~/.pi/agent/node_modules -ef ~/.bun/install/global/node_modules ]"'
 fix 'as_pi "ln -sfn ~/.bun/install/global/node_modules ~/.pi/agent/node_modules"'
 
-# Copies and not links, since pi can't read isaac's home.
+# Copies and not links, so a git pull doesn't change what pi has until this runs.
 for file in bash_aliases gitconfig tmux.conf; do
     step "pi has the repo's .$file"
     check 'as_pi "cmp - ~/.$file" < dotfiles/$file'
@@ -441,92 +189,8 @@ done
 
 
 # ============================================================================
-# THE MODEL
-#
-# Strata splits the model for the graphics card and saves the preset start-pi
-# uses, tuned for the desktop's RTX 3070. It takes a few minutes and 21GB, and
-# starts the model once to do it.
-#
-# pcie-frac is set because Strata otherwise times the CPU on the first request, and
-# if anything else is busy right then it runs at about 60% speed until a restart.
-#
-# Strata only holds one conversation at a time. The conversation settings save the
-# others to the SSD, so going between two pi sessions doesn't read them again. The
-# RAM they get is small on purpose, since there isn't any to spare.
-# ============================================================================
-
-make_preset() {
-    systemctl is-active -q pi-session && { echo "        run stop-pi first"; return 1; }
-    # A copy of DFlash2 from a backup saves Strata downloading it.
-    if [ -f $store/dflash2/draft_vocab.bin.ok ]; then
-        as_pi "mkdir -p ~/strata-data/dflash2 && cp -n $store/dflash2/*.pack $store/dflash2/*.bin ~/strata-data/dflash2/"
-    fi
-    # The same large pages pi-session.service uses. They don't count towards the
-    # memory cap, and without them the model hits it and starts swapping.
-    sudo -n sh -c "sync; echo 3 > /proc/sys/vm/drop_caches; echo 1 > /proc/sys/vm/compact_memory; echo 8330 > /proc/sys/vm/nr_hugepages"
-    sudo -n systemd-run --quiet --pipe --wait --collect --uid=pi --gid=pi --working-directory=/home/pi \
-        -p LimitMEMLOCK=infinity -p MemoryHigh=10G -p NoNewPrivileges=yes -E HOME=/home/pi \
-        -E PATH=/home/pi/.local/bin:/home/pi/.bun/bin:/usr/local/bin:/usr/bin:/bin:/usr/lib/wsl/lib \
-        env $strata_env sh -c 'strata launch --family qwen4-35b-a3b --model ud-iq4_xs --model-path /opt/pi-term/models \
-            --custom-label qwen4-heretic --data-dir ~/strata-data --feed /opt/pi-term/strata \
-            --context 256k --kv int8 --vision off --drafting dflash2 --access local --port 8082 \
-            --api-key "$(cat ~/.config/strata/api-key)" --set expert-cache=1228 \
-            --set kv-resident=16384 --set draft-conf=0.5 --set pcie-frac=0.20 \
-            --set adapt-every=2 --set adapt-swaps=192 --set adapt-decay=0.92 \
-            --set conversation-cache-mib=1024 --set conversation-cache-min-free-mib=512 \
-            --set conversation-spill-persist=on --set conversation-spill-idle-s=0 \
-            --set STRATA_ARENA_RAM_WAIT_S=0 --set STRATA_RAM_KEEP_GIB=0 --set STRATA_RESIDENT_HEADROOM_GIB=2 \
-            --save-preset qwen4-heretic --tune skip --yes --no-tui
-            strata launch --stop --preset qwen4-heretic'
-    sudo -n sh -c "echo 0 > /proc/sys/vm/nr_hugepages; echo 3 > /proc/sys/vm/drop_caches"
-}
-
-step "the model is ready to start"
-check 'as_pi "jq -e \".extra | .[\\\"--expert-cache\\\"] == \\\"1228\\\" and .[\\\"--pcie-frac\\\"] == \\\"0.20\\\" and .[\\\"--conversation-spill-persist\\\"] == \\\"on\\\"\" ~/.config/strata/launch-presets/qwen4-heretic.json"'
-fix 'make_preset'
-
-
-# ============================================================================
-# ISAAC'S HOME
-# ============================================================================
-
-step "wsl-backup is linked into ~/.local/bin"
-check '[ ~/.local/bin/wsl-backup -ef backup/wsl-backup ]'
-fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/backup/wsl-backup" ~/.local/bin/wsl-backup'
-
-step "the backup to Windows works"
-check 'backup/wsl-backup ready'
-fix 'backup/wsl-backup setup'
-
-step "the backup's password is saved in Bitwarden"
-check 'backup/wsl-backup saved'
-fix 'backup/wsl-backup password'
-
-for script in start-pi stop-pi; do
-    step "$script is linked into ~/.local/bin"
-    check '[ ~/.local/bin/$script -ef pi-term/$script ]'
-    fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/pi-term/$script" ~/.local/bin/$script'
-done
-
-step "~/README.md links to taproot"
-check '[ ~/README.md -ef pi-term/README.md ]'
-fix 'ln -sfn "$repo/pi-term/README.md" ~/README.md'
-
-for file in bash_aliases gitconfig tmux.conf; do
-    step "~/.$file links to taproot"
-    check '[ ~/.$file -ef dotfiles/$file ]'
-    fix 'ln -sfn "$repo/dotfiles/$file" ~/.$file'
-done
-
-step "the nvim config links to taproot"
-check '[ ~/.config/nvim/init.lua -ef dotfiles/nvim/init.lua ]'
-fix 'mkdir -p ~/.config/nvim && ln -sfn "$repo/dotfiles/nvim/init.lua" ~/.config/nvim/init.lua'
-
-
-# ============================================================================
 # RESULT
 # ============================================================================
 
 if [ -n "$check_only" ]; then exit "$drift"; fi
-[ "$failed" = 0 ] && echo "pi-term is ready. Open a new terminal and type start-pi."
 exit "$failed"
