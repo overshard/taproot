@@ -56,34 +56,28 @@ To check, `sudo docker exec orchard-browser-vnc socat -u /dev/null TCP:10.77.0.1
 should time out and https://browser.bythewood.me should still load pages. To
 undo it, delete the five lines and reload.
 
-## hestia on wg0
+## Devices on wg0
 
-hestia, the home server, is `10.77.0.6` on wg0. It can't start a connection to
-the VPS, a container or another device, and the phone, laptop and desktop's
-Windows can only reach Jellyfin (8096) and Audiobookshelf (13378) on it. Three
-things do that, since a container's port and a packet on its way to another
-device both skip ufw's rules for what comes in:
+My own devices on wg0 reach each other and the VPS in full, hestia, the home
+server, included. That takes this ufw rule, since ufw drops forwarded traffic:
 
-- This line in the same `DOCKER-USER` block, under the `-i ens3 -j DROP` line:
+```
+sudo ufw route allow in on wg0 out on wg0
+```
 
-  ```
-  -A DOCKER-USER -i wg0 -s 10.77.0.6 -j DROP
-  ```
+The containers aren't my devices, and some are public sites, so this line in the
+same `DOCKER-USER` block, under the `-i ens3 -j DROP` line, keeps them from
+opening a connection to anything on wg0:
 
-- These in ufw, with the first one above the rule that allows all of wg0:
+```
+-A DOCKER-USER ! -i wg0 -o wg0 -j DROP
+```
 
-  ```
-  sudo ufw insert 1 deny in on wg0 from 10.77.0.6
-  for ip in 3 5 7; do
-    sudo ufw route allow in on wg0 out on wg0 from 10.77.0.$ip to 10.77.0.6 port 8096,13378 proto tcp
-  done
-  sudo ufw reload
-  ```
+Then `sudo ufw reload`. Each device has its own firewall too. hestia allows
+`10.77.0.0/24` on wg0 in `/etc/nftables.conf`, and the desktop's Windows has a
+firewall rule named `wg0-my-devices`. A client only reaches the others when its
+own `AllowedIPs` is `10.77.0.0/24` and not `10.77.0.1/32`.
 
-- hestia's own `/etc/nftables.conf`, which allows the same two ports from the
-  same three addresses.
-
-Ping still works everywhere. To check, connecting from hestia to
-`10.77.0.1` on 22 and 53 should time out, and http://10.77.0.6:8096/health
-should answer on the desktop. To undo it, delete the line and the four ufw rules,
-and reload.
+To check, connecting from hestia to `10.77.0.1:22` should work, and from a
+container to `10.77.0.6:22` should time out. To undo it, delete the line and run
+`sudo ufw route delete allow in on wg0 out on wg0`, then reload.
