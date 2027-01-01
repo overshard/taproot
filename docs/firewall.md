@@ -55,3 +55,35 @@ still reaches the internet, its own page and the claude container beside it.
 To check, `sudo docker exec orchard-browser-vnc socat -u /dev/null TCP:10.77.0.1:22,connect-timeout=2`
 should time out and https://browser.bythewood.me should still load pages. To
 undo it, delete the five lines and reload.
+
+## hestia on wg0
+
+hestia, the home server, is `10.77.0.6` on wg0. It can't start a connection to
+the VPS, a container or another device, and the phone, laptop and desktop's
+Windows can only reach Jellyfin (8096) and Audiobookshelf (13378) on it. Three
+things do that, since a container's port and a packet on its way to another
+device both skip ufw's rules for what comes in:
+
+- This line in the same `DOCKER-USER` block, under the `-i ens3 -j DROP` line:
+
+  ```
+  -A DOCKER-USER -i wg0 -s 10.77.0.6 -j DROP
+  ```
+
+- These in ufw, with the first one above the rule that allows all of wg0:
+
+  ```
+  sudo ufw insert 1 deny in on wg0 from 10.77.0.6
+  for ip in 3 5 7; do
+    sudo ufw route allow in on wg0 out on wg0 from 10.77.0.$ip to 10.77.0.6 port 8096,13378 proto tcp
+  done
+  sudo ufw reload
+  ```
+
+- hestia's own `/etc/nftables.conf`, which allows the same two ports from the
+  same three addresses.
+
+Ping still works everywhere. To check, connecting from hestia to
+`10.77.0.1` on 22 and 53 should time out, and http://10.77.0.6:8096/health
+should answer on the desktop. To undo it, delete the line and the four ufw rules,
+and reload.
