@@ -14,6 +14,7 @@ Add `--check` to only see what has drifted.
 |---|---|---|
 | Jellyfin | `http://192.168.7.50:8096` | Movies and shows for the TVs |
 | Audiobookshelf | `http://192.168.7.50:13378` | Audiobooks |
+| qBittorrent | `http://192.168.7.50:8080` | Downloads, into `Incoming` on the media drive |
 | unbound | Port 53, which the eero points the house at | DNS. It asks [orchard-dns](https://github.com/overshard/orchard) on the VPS, which blocks ads and keeps the log |
 
 They're containers in `docker-compose.yml`, and what they remember is in Docker volumes.
@@ -42,4 +43,6 @@ git clone https://github.com/overshard/taproot ~/taproot
 ~/taproot/hestia/setup.sh
 ```
 
-It asks for its two WireGuard configs, which are in Bitwarden.
+It asks for its two WireGuard configs, which are in Bitwarden. Jellyfin and Audiobookshelf
+ask for a login the first time you open them, and qBittorrent's first one is in
+`sudo docker logs qbittorrent`.

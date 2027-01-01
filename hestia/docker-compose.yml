@@ -57,6 +57,27 @@ services:
     cap_add: [NET_BIND_SERVICE, SETGID, SETUID]
     security_opt: [no-new-privileges=true]
 
+  qbittorrent:
+    build:
+      context: qbittorrent
+      network: host
+    container_name: qbittorrent
+    network_mode: host
+    restart: unless-stopped
+    user: 1000:1000
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges=true]
+    environment:
+      TZ: America/New_York
+    volumes:
+      - qbittorrent:/config
+      # Only where downloads land. It won't start without the drive, which is better
+      # than filling up the system's.
+      - type: bind
+        source: /mnt/media-internal/Incoming
+        target: /mnt/media-internal/Incoming
+        bind: { create_host_path: false }
+
 volumes:
   audiobookshelf:
     name: audiobookshelf
@@ -66,3 +87,5 @@ volumes:
     name: jellyfin
   jellyfin-cache:
     name: jellyfin-cache
+  qbittorrent:
+    name: qbittorrent
