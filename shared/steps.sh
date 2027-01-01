@@ -56,3 +56,15 @@ or_stop() { [ -n "$passed" ] || { echo "Stopping here."; exit 1; }; }
 # it and $2 is where it goes, so: check 'same f /etc/x' and fix 'write f /etc/x'.
 same() { [ "$($1)" = "$(cat "$2")" ]; }
 write() { $1 | sudo sh -c 'mkdir -p "$(dirname "$0")" && cat > "$0"' "$2"; }
+
+# ask_for asks for something secret and prints it, for a fix to save. $1 says what. Claude
+# isn't at a terminal, so it never gets to see one.
+ask_for() {
+    [ -t 0 ] || { echo "        run this yourself in a terminal, it asks for $1" >&2; return 1; }
+    echo "Paste $1, then press Enter and Ctrl+D. It doesn't show as you paste." >&2
+    trap 'stty echo; exit 1' INT TERM HUP
+    stty -echo
+    tr -d '\r'
+    stty echo
+    trap - INT TERM HUP
+}

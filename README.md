@@ -14,8 +14,9 @@ There are three setups in here and they share the same dotfiles:
 | [`claude-term`](leaves/README.md) | Docker in WSL on my desktop and laptop, and my phone's terminal | A small Claude that helps with the device it's on, the VPS and my home server |
 | [`pi-term`](leaves/pi-term/README.md) | Docker in WSL on my desktop | A local AI, pi with a Qwen4 model, with no keys, drives or Windows programs |
 
-[`jellyfin`](jellyfin/README.md) is on the desktop too, but on Windows itself. It plays
-my movies and shows on the TVs.
+[`hestia`](hestia/README.md) is my server at home, with Jellyfin, audiobooks and the
+house's DNS. [`jellyfin`](jellyfin/README.md) is the older Jellyfin on the desktop's
+Windows, until everything has moved off it.
 
 ## Requirements
 
@@ -47,11 +48,13 @@ or updates whichever one it's on:
 
 ```
 taproot/
+├── hestia/              my server at home
 ├── leaves/              my desktop, laptop and phone
 │   ├── setup.sh         sets up whichever one it's on
 │   ├── claude-term/     the small Claude on all three
 │   ├── pi-term/         the local AI on the desktop
 │   └── phone/           packages, WireGuard and keys, which only the phone needs
+├── shared/              what hestia's and the leaves' setup.sh have in common
 ├── containers/claude/   the Claude on my VPS, where the work happens
 ├── dotfiles/            bash, git, tmux, nvim and Claude Code's config
 ├── jellyfin/            Jellyfin on the desktop's Windows

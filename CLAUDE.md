@@ -48,6 +48,16 @@ My desktop, laptop and phone. `leaves/setup.sh` sets up whichever one it's on: c
 - Read and write `/home/pi` only as `pi`, never as root, so a link in there can't lead somewhere else.
 - `leaves/pi-term/browser/page.js` is the only part of pi's browser that faces Windows, so any change to it has to keep refusing another site's Host and Origin.
 
+## hestia
+
+My server at home, `ssh hestia`. `hestia/setup.sh` is everything on it, run as `isaac` there, and `hestia/README.md` has what runs and how the network goes.
+
+- Every container uses `network_mode: host` and Docker makes no networks or firewall rules, so `hestia/nftables.conf` is the only firewall. A new service needs a line in there.
+- Nothing may reach the internet except through `wg1`, so never add a way around it to the `output` chain.
+- The house's DNS and the TVs depend on it, so test a change beside the running one first, and check nobody's watching before restarting Jellyfin or touching the network.
+- The media is mounted read only in every container that only plays it.
+- Isaac pastes the WireGuard configs at a terminal. Never read or print them.
+
 ## backup
 
 `backup/wsl-backup` is for the old `claude-term` and `pi-term` distros and doesn't cover the containers yet. It saves them to `D:\wsl-backups` with restic, and `backup/README.md` has the rest. Never print or read its password, and leave `wsl-backup password` and a rebuild to Isaac at a terminal. The VPS's own backups are separate, see `docs/backups.md`.

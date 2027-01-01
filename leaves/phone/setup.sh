@@ -54,16 +54,8 @@ sshkey=$HOME/.ssh/id_ed25519
 
 have_keys() { grep -q '^PrivateKey = .' "$wgconf" && ssh-keygen -y -P "" -f "$sshkey"; }
 
-# Claude isn't at a terminal, so it never gets to see them.
-ask_for_keys() {
-    [ -t 0 ] || { echo "        run leaves/setup.sh yourself in a terminal, it asks for the keys"; return 1; }
-    echo "Paste the whole Bitwarden note \"Secure Note -- Claude Term Phone\", then press Enter and"
-    echo "Ctrl+D. It doesn't show as you paste."
-    trap 'stty echo; exit 1' INT TERM HUP
-    stty -echo
-    note=$(tr -d '\r')
-    stty echo
-    trap - INT TERM HUP
+save_keys() {
+    note=$(ask_for 'the whole Bitwarden note "Secure Note -- Claude Term Phone"') || return 1
     (
         umask 077
         mkdir -p ~/.config/wireguard ~/.ssh
@@ -75,7 +67,7 @@ ask_for_keys() {
 
 step "the phone has its keys"
 check 'have_keys'
-fix 'ask_for_keys'
+fix 'save_keys'
 or_stop
 
 step "/etc/wireguard has the config from home"
