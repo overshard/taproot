@@ -11,7 +11,7 @@ There are three setups in here and they share the same dotfiles:
 | Setup | Where it runs | What it's for |
 |---|---|---|
 | [`claude`](containers/claude) | Docker on my VPS | Where the work happens. It has my code, notes and backups |
-| [`claude-term`](leaves/claude-term/README.md) | Docker in WSL on my desktop and laptop, and my phone's terminal | A small Claude that helps with the device it's on, the VPS and my home server |
+| [`claude-term`](leaves/README.md) | Docker in WSL on my desktop and laptop, and my phone's terminal | A small Claude that helps with the device it's on, the VPS and my home server |
 | [`pi-term`](leaves/pi-term/README.md) | Docker in WSL on my desktop | A local AI, pi with a Qwen4 model, with no keys, drives or Windows programs |
 
 [`jellyfin`](jellyfin/README.md) is on the desktop too, but on Windows itself. It plays
@@ -36,46 +36,12 @@ docker compose -f containers/claude/compose.yml up -d --build
 docker exec -it claude claude    # once, then /login
 ```
 
-My desktop, laptop and phone are the `leaves`, and one script sets up or updates
-whichever one it's on. It looks at what the device has, and only changes what's wrong:
+My desktop, laptop and phone are the [`leaves`](leaves/README.md), and one script sets up
+or updates whichever one it's on:
 
 ```sh
-git -C ~/taproot pull
 ~/taproot/leaves/setup.sh
 ```
-
-| | Has | Gets |
-|---|---|---|
-| Desktop | Docker in WSL and an NVIDIA card | `claude-term` and `pi-term`, as containers |
-| Laptop | Docker in WSL | `claude-term`, as a container |
-| Phone | Neither | `claude-term`, straight in its terminal |
-
-On Windows they run in one plain Debian that has Docker and nothing else, and Windows
-has the WireGuard tunnels. The phone's setup is in
-[claude-term's README](leaves/claude-term/README.md#the-phone).
-
-### A new Debian
-
-In PowerShell:
-
-```powershell
-wsl --install Debian --no-launch
-wsl -d Debian -u root
-```
-
-Then in there:
-
-```sh
-apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git sudo
-useradd -u 1000 -U -m -s /bin/bash isaac
-echo 'isaac ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/isaac
-su - isaac -c 'git clone https://github.com/overshard/taproot'
-su - isaac -c 'WSL_DISTRO_NAME=Debian taproot/leaves/setup.sh'
-```
-
-It stops to have you run `wsl --terminate Debian` in PowerShell. Open it again with
-`wsl -d Debian` and run `~/taproot/leaves/setup.sh`. It prints an ssh key for the VPS and
-hestia, and once they have it `leaves/setup.sh` is happy.
 
 ## Layout
 

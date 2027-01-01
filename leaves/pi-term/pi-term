@@ -9,7 +9,6 @@
 #   pi-term stop     stop it
 
 pi() { docker exec pi-term "$@"; }
-tmux="tmux -S /tmp/pi-session"
 
 # The model's experts sit in 16.27GB of 2MB pages, and without them it runs at about 60%
 # speed. Every WSL distro shares the kernel, so they're given back when it stops.
@@ -19,18 +18,18 @@ large_pages() {
 
 case ${1:-} in
 "")
-    if ! pi $tmux has-session -t pi 2>/dev/null; then
+    if ! pi tmux has-session -t pi 2>/dev/null; then
         echo "Starting the model and pi..."
         large_pages 8330
         pages=$(cat /proc/sys/vm/nr_hugepages)
         [ "$pages" -ge 8330 ] || { echo "Only $pages of 8330 large pages were free, so it will be slow."; sleep 5; }
         pi /opt/taproot/leaves/pi-term/scripts/session || exit 1
     fi
-    exec docker exec -it pi-term $tmux attach -t pi ;;
+    exec docker exec -it pi-term tmux attach -t pi ;;
 stop)
     pi /usr/local/lib/pi-term/browser/browser stop
     pi strata launch --stop --preset qwen4-heretic
-    pi $tmux kill-server 2>/dev/null
+    pi tmux kill-server 2>/dev/null
     large_pages 0
     echo "Stopped." ;;
 *) sed -n 's/^#   //p' "$0" >&2; exit 2 ;;

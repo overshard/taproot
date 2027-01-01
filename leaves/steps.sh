@@ -52,3 +52,8 @@ by_hand() {
 or_stop() {
     [ -n "$passed" ] || { [ -z "$check_only" ] && [ "$failed" = 0 ]; } || { echo "Stopping here."; exit 1; }
 }
+
+# For a small file that belongs to root. $1 is a function that prints what should be in
+# it and $2 is where it goes, so: check 'same f /etc/x' and fix 'write f /etc/x'.
+same() { [ "$($1)" = "$(cat "$2")" ]; }
+write() { $1 | sudo sh -c 'mkdir -p "$(dirname "$0")" && cat > "$0"' "$2"; }

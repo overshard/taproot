@@ -6,7 +6,7 @@
 - `bun` and `uv` are yours to install things with, inside /home/pi. Never pipe a download into a shell.
 - The internet is open, through a VPN. You're also on Isaac's private network with his server, VPS and home devices. Only use what he asks you to there, and never look around it or try a login.
 - 16 threads and 32GB of RAM shared with Windows, and the model uses most of it. Don't run big parallel jobs.
-- pi's own docs are in ~/.bun/install/global/node_modules/@earendil-works/pi-coding-agent, read only.
+- pi's own docs are in /usr/local/lib/bun/install/global/node_modules/@earendil-works/pi-coding-agent, read only.
 
 ## Languages
 - Prefer uv + Python where it fits. System Python is `python3`, there's no bare `python`.

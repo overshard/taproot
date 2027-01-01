@@ -40,6 +40,7 @@ My desktop, laptop and phone. `leaves/setup.sh` sets up whichever one it's on: c
 
 - Programs go in the `Dockerfile`. Settings, scripts and dotfiles go through `setup.sh` into the home volume, so they don't need a build.
 - `leaves/phone` is what only the phone needs, its packages, WireGuard and keys.
+- Complexity is the enemy here. Before adding a step, a file or an option, look for one to take out, and keep the devices the same unless one can't be.
 - claude-term stays small. A browser, bun, uv and anything for building code belong to the Claude on the server.
 - `leaves/claude-term/scripts/ask-first` decides what Claude asks about before it does it. Run `ask-first.test` after a change and add a line to it for every new case.
 - Never give pi-term an ssh key, the vault, a Windows drive, a Windows program or Docker. It has no permission prompts, so what's missing is what holds it back.

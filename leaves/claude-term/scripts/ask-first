@@ -2,8 +2,8 @@
 #
 # ask-first
 #
-# Runs before Claude uses a tool as the claude user, and makes Claude Code ask me
-# first when it would:
+# Runs before Claude uses a tool in the container, and makes Claude Code ask me first
+# when it would:
 #
 #   change something on C:, D: or any other Windows drive
 #   run a Windows program, apart from Jellyfin's ffprobe on local files
@@ -17,8 +17,6 @@
 # as root, so Claude can't change it.
 #
 # Printing nothing leaves the decision to Claude Code's own rules.
-
-[ "$(id -un)" = claude ] || [ -n "${ASK_FIRST_TEST:-}" ] || exit 0
 
 input=$(cat)
 field() { printf '%s' "$input" | jq -r "$1 // empty"; }

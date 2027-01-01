@@ -2,7 +2,7 @@
 
 A local AI on the desktop, for when Claude is down or just for fun. It's pi with
 Heretic Qwen4-35B-A3B on Strata, tuned for an RTX 3070 with 32GB of RAM, in a container
-in Debian, see [taproot's README](../../README.md).
+in Debian, see [leaves](../README.md).
 
 ## Commands
 
@@ -26,8 +26,8 @@ else, so it can open anything there that has no login.
 - `Dockerfile` and `docker-compose.yml` are the container, its programs and the
   graphics card. `seccomp.json` is Docker's default with the three calls Brave's own
   sandbox needs.
-- `setup.sh` is what's in its volumes: the model, Strata, pi, and pi's settings.
-- `pins` is every big or outside file, with its checksum and address.
+- `setup.sh` is what's in its volumes: the model, Strata, and pi's settings.
+- `pins` is the model and Strata's files, with their checksums and addresses.
 - `scripts/` starts the model and pi, and tunes the model the first time.
 - `browser/` is pi's Brave. Watch it or sign in to something at
   <http://localhost:8501>. Only sign in to what you'd let pi have.

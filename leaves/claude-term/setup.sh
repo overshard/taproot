@@ -15,81 +15,59 @@ cd "$(dirname "$0")/../.." || exit 1
 repo=$PWD
 . leaves/steps.sh
 
-container=
-[ -f /.dockerenv ] && container=1
-
 
 # ============================================================================
-# SSH
+# LINKS
 #
-# The phone's key comes back with its WireGuard one, in leaves/phone.
+# Each of these in home is a link into taproot, so a git pull updates it. A real file
+# that was there first is kept as <name>.old.
 # ============================================================================
 
-if [ -n "$container" ]; then
-    step "there's an ssh key"
-    check '[ -f ~/.ssh/id_ed25519 ]'
-    fix 'mkdir -p -m 700 ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519 -C "$(hostname)"'
+while read -r file link; do
+    step "~/$link links to taproot"
+    check '[ ~/$link -ef $file ]'
+    fix 'mkdir -p "$(dirname ~/$link)" && { [ -L ~/$link ] || [ ! -e ~/$link ] || mv ~/$link ~/$link.old; } &&
+         ln -sfn "$repo/$file" ~/$link'
+done <<END
+leaves/README.md README.md
+leaves/claude-term/files/ssh_config .ssh/config
+leaves/claude-term/scripts/claude-vps .local/bin/claude-vps
+leaves/claude-term/scripts/unlock-vps .local/bin/unlock-vps
+leaves/claude-term/scripts/vault-pull .local/bin/vault-pull
+leaves/claude-term/scripts/vault-push .local/bin/vault-push
+dotfiles/bash_aliases .bash_aliases
+dotfiles/gitconfig .gitconfig
+dotfiles/tmux.conf .tmux.conf
+dotfiles/nvim/init.lua .config/nvim/init.lua
+END
 
-    step "ssh knows the VPS and hestia"
-    check 'cmp leaves/claude-term/files/ssh_config ~/.ssh/config'
-    fix 'install -m 600 leaves/claude-term/files/ssh_config ~/.ssh/config'
-
-    step "the VPS lets this key in"
-    check 'ssh -o BatchMode=yes vps true'
-    by_hand "Add this to ~/.ssh/authorized_keys there, and on hestia: $(cat ~/.ssh/id_ed25519.pub 2>/dev/null)"
-fi
+# This one leads to the vault, so an edit on the VPS reaches every device.
+step "~/CLAUDE.md links to the vault"
+check '[ "$(readlink ~/CLAUDE.md)" = memory/client.md ]'
+fix 'ln -sfn memory/client.md ~/CLAUDE.md'
 
 
 # ============================================================================
-# CLAUDE CODE AND THE SCRIPTS
-#
-# The scripts and docs are links into taproot, so a git pull updates them.
+# SSH AND PROGRAMS
 # ============================================================================
+
+# Each device has its own, so a lost one can be cut off alone. The phone's comes back
+# from Bitwarden.
+step "there's an ssh key"
+check '[ -f ~/.ssh/id_ed25519 ]'
+fix 'mkdir -p ~/.ssh && ssh-keygen -q -t ed25519 -N "" -f ~/.ssh/id_ed25519 -C "$(hostname)"'
+
+step "the VPS lets this key in"
+check 'timeout 15 ssh -o BatchMode=yes vps true'
+by_hand "If it's up, add this to ~/.ssh/authorized_keys there and on hestia: $(cat ~/.ssh/id_ed25519.pub 2>/dev/null)"
 
 # Anthropic's own installer, which puts it in ~/.local/bin.
 step "Claude Code is installed"
 check 'command -v claude || [ -x ~/.local/bin/claude ]'
 fix 'curl -fsSL https://claude.ai/install.sh | bash'
 
-# -ef is true when both names lead to the same file.
-for script in claude-vps unlock-vps vault-pull vault-push; do
-    step "$script is linked into ~/.local/bin"
-    check '[ ~/.local/bin/$script -ef leaves/claude-term/scripts/$script ]'
-    fix 'mkdir -p ~/.local/bin && ln -sfn "$repo/leaves/claude-term/scripts/$script" ~/.local/bin/$script'
-done
-
-# --backup keeps whatever was there before as <name>.before-client.
-step "~/README.md links to taproot"
-check '[ ~/README.md -ef leaves/claude-term/README.md ]'
-fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/leaves/claude-term/README.md" ~/README.md'
-
-# This lives in the vault mirror, so an edit on the VPS reaches every device.
-step "~/CLAUDE.md links to the vault"
-check '[ "$(readlink ~/CLAUDE.md)" = memory/client.md ]'
-fix 'ln -sfn --backup=simple --suffix=.before-client memory/client.md ~/CLAUDE.md'
-
-
-# ============================================================================
-# DOTFILES
-#
-# Links into taproot too, so an edit there reaches every device after a git pull.
-# ============================================================================
-
-# Each of these goes in home with a dot in front, like ~/.tmux.conf.
-for file in bash_aliases gitconfig tmux.conf; do
-    step "~/.$file links to taproot"
-    check '[ ~/.$file -ef dotfiles/$file ]'
-    fix 'ln -sfn --backup=simple --suffix=.before-client "$repo/dotfiles/$file" ~/.$file'
-done
-
-step "the nvim config links to taproot"
-check '[ ~/.config/nvim/init.lua -ef dotfiles/nvim/init.lua ]'
-fix 'mkdir -p ~/.config/nvim &&
-     ln -sfn --backup=simple --suffix=.before-client "$repo/dotfiles/nvim/init.lua" ~/.config/nvim/init.lua'
-
-# The file tree on F2 and F3. nvim loads anything in this folder by itself, so
-# there's no plugin manager. It's pinned to v1.18.0 by its commit. To update it,
-# change both.
+# The file tree on F2 and F3, which nvim loads from here by itself. It's pinned to
+# v1.18.0 by its commit, so to update it change both.
 nvim_tree=$HOME/.local/share/nvim/site/pack/taproot/start/nvim-tree.lua
 step "nvim has its file tree"
 check '[ "$(git -C "$nvim_tree" rev-parse HEAD)" = 531b807b8f0d6f75016a0ee1e0cd5ce2086e9d95 ]'
@@ -164,13 +142,9 @@ latest=$(timeout 10 git ls-remote -q origin refs/heads/main 2>/dev/null | cut -f
 if [ -n "$latest" ]; then
     step "taproot is up to date"
     check 'git merge-base --is-ancestor $latest HEAD'
-    by_hand "Run git -C ~/taproot pull and then leaves/setup.sh${container:+, out in Debian}"
+    by_hand "Run git -C ~/taproot pull and then leaves/setup.sh, in Debian if this is a container"
 fi
 
 
-# ============================================================================
-# RESULT
-# ============================================================================
-
-if [ -n "$check_only" ]; then exit "$drift"; fi
+[ -n "$check_only" ] && exit "$drift"
 exit "$failed"

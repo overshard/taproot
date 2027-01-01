@@ -12,7 +12,7 @@ services:
     command: [sleep, infinity]
     init: true
     restart: unless-stopped
-    # Docker's own group, which setup.sh gives this ID.
+    # Docker's group, which leaves/setup.sh gives this ID.
     group_add: ["1001"]
     # Docker's filter blocks the kind of socket WSL starts a Windows program with. It
     # wouldn't hold back something that has Docker anyway.
@@ -24,9 +24,8 @@ services:
       - home:/home/claude
       # Read only, so Claude can't change what it gets asked about.
       - /home/isaac/taproot:/home/claude/taproot:ro
-      # The laptop has no D:, so there it's an empty folder.
-      - /mnt/c:/mnt/c
-      - /mnt/d:/mnt/d
+      # Every Windows drive the device has, so C: on the laptop and D: too on the desktop.
+      - /mnt:/mnt
       # How WSL runs a Windows program, and how it turns a path into a Windows one.
       # Claude asks before it runs one or uses Docker, see scripts/ask-first.
       - /run/WSL:/run/WSL

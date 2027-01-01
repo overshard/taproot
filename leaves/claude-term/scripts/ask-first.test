@@ -6,7 +6,6 @@
 # "in" the folder it runs from. Prints the ones it got wrong.
 
 cd "$(dirname "$0")" || exit 1
-export ASK_FIRST_TEST=1
 bad=0 count=0 in=/home/claude
 
 try() {

@@ -1,8 +1,8 @@
 # claude-term
 #
 # The programs for claude-term. Its home is a volume that setup.sh looks after, so
-# only a new program needs a build. The phone has no Docker, and its setup.sh installs
-# the same files/packages.
+# only a new program needs a build. The phone has no Docker and installs the same
+# files/packages.
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 

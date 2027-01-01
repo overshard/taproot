@@ -2,9 +2,9 @@
 #
 # setup.sh
 #
-# What lives in pi-term's volumes: the model, bun, uv, pi, Strata, and pi's settings
-# and extensions. leaves/setup.sh runs it as root inside the container, and it does
-# everything in /home/pi as pi. The Dockerfile has the programs pi can't change.
+# What lives in pi-term's volumes: the model, Strata, and pi's settings and extensions.
+# leaves/setup.sh runs it as root inside the container, and it does everything in
+# /home/pi as pi. The Dockerfile has the programs.
 #
 #   setup.sh           fix whatever has drifted
 #   setup.sh --check   only report drift, exits 1 if there is any
@@ -70,30 +70,8 @@ or_stop
 
 
 # ============================================================================
-# PROGRAMS
-#
-# bun, uv, pi and Strata, in pi's own home.
+# STRATA
 # ============================================================================
-
-step "pi has bun"
-check 'as_pi "[ -x ~/.bun/bin/bun ] && [ -x ~/.local/bin/node ] && [ -x ~/.local/bin/bun ]"'
-fix 'as_pi "mkdir -p ~/.bun/bin ~/.local/bin ~/code && unzip -qojd ~/.bun/bin $store/tools/bun-linux-x64.zip &&
-     chmod 755 ~/.bun/bin/bun && ln -sfn bun ~/.bun/bin/bunx &&
-     ln -sfn ~/.bun/bin/bun ~/.local/bin/bun && ln -sfn ~/.bun/bin/bun ~/.local/bin/node"'
-
-step "pi has uv"
-check 'as_pi "[ -x ~/.local/bin/uv ]"'
-fix 'as_pi "tar xzf $store/tools/uv-x86_64-unknown-linux-gnu.tar.gz -C ~/.local/bin --strip-components=1"'
-
-pi_version=1.12.0
-step "pi $pi_version is installed"
-check '[ "$(as_pi "jq -r .version ~/.bun/install/global/node_modules/@earendil-works/pi-coding-agent/package.json")" = "$pi_version" ]'
-fix 'as_pi "bun add -g --ignore-scripts @earendil-works/pi-coding-agent@$pi_version" && as_pi "ln -sfn ~/.bun/bin/pi ~/.local/bin/pi"'
-
-# pi downloads its own copies otherwise.
-step "pi uses Debian's rg and fd"
-check 'as_pi "[ ~/.pi/agent/bin/rg -ef /usr/bin/rg ] && [ ~/.pi/agent/bin/fd -ef /usr/bin/fdfind ]"'
-fix 'as_pi "mkdir -p ~/.pi/agent/bin && ln -sfn /usr/bin/rg ~/.pi/agent/bin/rg && ln -sfn /usr/bin/fdfind ~/.pi/agent/bin/fd"'
 
 # The same as its installer does: unpack, have Strata check that the release was
 # signed by its makers, then link it. The installer itself can't use a folder.
@@ -176,8 +154,8 @@ fix 'as_pi "/usr/local/lib/pi-term/browser/browser stop; cd ~/.pi/agent/extensio
 # pi gives extensions its own packages when it loads them, but a plain bun test
 # only finds them through here.
 step "the extensions' tests can find pi's packages"
-check 'as_pi "[ ~/.pi/agent/node_modules -ef ~/.bun/install/global/node_modules ]"'
-fix 'as_pi "ln -sfn ~/.bun/install/global/node_modules ~/.pi/agent/node_modules"'
+check 'as_pi "[ ~/.pi/agent/node_modules -ef /usr/local/lib/bun/install/global/node_modules ]"'
+fix 'as_pi "ln -sfn /usr/local/lib/bun/install/global/node_modules ~/.pi/agent/node_modules"'
 
 # Copies and not links, so a git pull doesn't change what pi has until this runs.
 for file in bash_aliases gitconfig tmux.conf; do
@@ -187,9 +165,5 @@ for file in bash_aliases gitconfig tmux.conf; do
 done
 
 
-# ============================================================================
-# RESULT
-# ============================================================================
-
-if [ -n "$check_only" ]; then exit "$drift"; fi
+[ -n "$check_only" ] && exit "$drift"
 exit "$failed"
