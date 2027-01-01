@@ -1,8 +1,8 @@
 # wsl-backup
 
-Saves what's worth keeping in `claude-term` and `pi-term` to `C:\wsl-backups` with
-restic, so either one can be thrown away and built again. It's for rebuilding, and
-it's on the same drive as the distros, so losing C: loses both.
+Saves what's worth keeping in `claude-term` and `pi-term` to `D:\wsl-backups` with
+restic, so either one can be thrown away and built again. The distros are on C:, a
+different SSD, so losing one drive doesn't lose both.
 
 ## Commands
 
@@ -32,7 +32,7 @@ installs again, caches, and the 50GB Strata makes from the model. Anything new i
 home is saved unless it's added there.
 
 It keeps the last 3 snapshots, then 7 daily, 4 weekly and 3 monthly. Files that
-didn't change are only stored once, so the model is too. Nothing is saved when C:
+didn't change are only stored once, so the model is too. Nothing is saved when D:
 has less than 15GB free.
 
 ## The passwords
@@ -59,4 +59,6 @@ is already gone.
 
 ## Moving it
 
-Move the folder, change `where`, and run `setup.sh` in both distros.
+Copy the folder, change `where`, then pull and run `setup.sh` in both distros. Copy it
+first, since `setup.sh` starts an empty backup when there's nothing in the new place.
+Delete the old one after `wsl-backup list` shows the snapshots in both.

@@ -110,7 +110,7 @@ ask_password() {
 setup() {
     [ -x /usr/bin/restic ] || { sudo -n apt-get update -qq && sudo -n apt-get install -y -qq restic; } || die "couldn't install restic"
     mkdir -p -m 700 "$(dirname "$secret")"
-    # claude-term is the one that can make folders on C:, so it makes both.
+    # claude-term is the one that can make folders on D:, so it makes both.
     [ "$distro" != claude-term ] || mkdir -p "$repo" "$(dirname "$repo")/pi-term" || die "couldn't make $repo"
     mount_folder
     if has_repo; then
@@ -146,7 +146,7 @@ password() {
 
 save() {
     ready || die "it isn't set up, run setup.sh"
-    # A full C: is worse than a missed backup.
+    # A full D: is worse than a missed backup.
     free=$(sudo -n df --output=avail -BG "$repo" | tail -n 1 | tr -dc 0-9)
     [ "$free" -ge 15 ] || die "there's only ${free}GB free on $windows, so nothing was saved"
     # Only clears the locks of a run that was killed.

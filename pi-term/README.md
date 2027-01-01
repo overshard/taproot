@@ -143,9 +143,9 @@ for side questions, but two big sessions going all night adds up on the SSD.
 ## Backups
 
 restic saves the model, Strata, and pi's memories, research, chats, extensions and
-Brave profile to `C:\wsl-backups\pi-term`, see [backup](../backup/README.md). What's
+Brave profile to `D:\wsl-backups\pi-term`, see [backup](../backup/README.md). What's
 left out is in `backup/pi-term.skip`, like downloads and Strata's saved conversations.
-The distro is on C: too, so losing that drive loses all of it.
+The distro is on C:, a different SSD, so losing one drive doesn't lose both.
 
 `pins` lists every outside file with its checksum and address. `setup.sh` won't
 use one that doesn't match.

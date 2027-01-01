@@ -56,7 +56,7 @@ The desktop's WSL distro for local AI, set up by `pi-term/setup.sh` and looked a
 
 ## backup
 
-`backup/wsl-backup` saves `claude-term` and `pi-term` on the desktop to `C:\wsl-backups` with restic, and `backup/README.md` has the rest. Never print or read its password, and leave `wsl-backup password` and a rebuild to Isaac at a terminal. The VPS's own backups are separate, see `docs/backups.md`.
+`backup/wsl-backup` saves `claude-term` and `pi-term` on the desktop to `D:\wsl-backups` with restic, and `backup/README.md` has the rest. Never print or read its password, and leave `wsl-backup password` and a rebuild to Isaac at a terminal. The VPS's own backups are separate, see `docs/backups.md`.
 
 ## jellyfin
 
