@@ -45,6 +45,18 @@ services:
       - audiobookshelf-metadata:/metadata
       - /mnt:/mnt:ro,rslave
 
+  unbound:
+    build:
+      context: unbound
+      network: host
+    container_name: unbound
+    network_mode: host
+    restart: unless-stopped
+    # It starts as root for port 53 and carries on as its own unbound user.
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, SETGID, SETUID]
+    security_opt: [no-new-privileges=true]
+
 volumes:
   audiobookshelf:
     name: audiobookshelf
