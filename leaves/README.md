@@ -21,7 +21,7 @@ back to be journaled.
 
 ## Commands
 
-On the desktop and laptop, in Debian:
+On the desktop and laptop, in Debian or as `wsl -d Debian claude-term` from PowerShell:
 
 | Command | |
 |---|---|
