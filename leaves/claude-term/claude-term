@@ -8,7 +8,7 @@
 #   claude-term stop     stop it
 
 case ${1:-} in
-"") exec docker exec -it claude-term tmux new-session -A -s claude -n claude 'claude; exec bash -l' ;;
+"") exec docker exec -it -e TERM claude-term tmux new-session -A -s claude -n claude 'claude; exec bash -l' ;;
 stop) docker exec claude-term tmux kill-server && echo "Stopped." ;;
 *) sed -n 's/^#   //p' "$0" >&2; exit 2 ;;
 esac

@@ -28,7 +28,8 @@ case ${1:-} in
         sudo -n systemctl set-property --runtime "docker-$(docker inspect -f '{{.Id}}' pi-term).scope" MemoryHigh=10G
         pi /opt/taproot/leaves/pi-term/scripts/session || exit 1
     fi
-    exec docker exec -it pi-term tmux attach -t pi ;;
+    # Without TERM docker says it's an old xterm, and tmux draws everything in 8 colors.
+    exec docker exec -it -e TERM pi-term tmux attach -t pi ;;
 stop)
     pi /usr/local/lib/pi-term/browser/browser stop
     pi strata launch --stop --preset qwen4-heretic
