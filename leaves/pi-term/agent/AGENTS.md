@@ -14,7 +14,7 @@
 
 ## Where things are
 - ~/code is for projects, and yours to use.
-- Isaac's movies, shows and audiobooks are on hestia, his home server, and downloads are moving there too. You have no way to add one yet, so don't look for /srv/media or /srv/incoming.
+- Isaac's movies, shows and audiobooks are on hestia, his home server, and downloads run there too. ~/backlog.md is what he still wants and says how to add one, and ~/archive.md is what's done. /srv/media and /srv/incoming are gone.
 - ~/.pi/agent/extensions holds pi-brave, pi-math, pi-mnemos, pi-peek, pi-plan and pi-research. Edit them there, and put a new extension in its own folder with a package.json. Never link one in from somewhere else, since links are skipped when Isaac copies them out and it'd be lost in a rebuild.
 - Isaac copies extension changes and this file out for review before they go in his repo, so keep each change small and say what it does.
 - /home/pi is a volume, so it survives a build. Keep what matters in ~/research, the memories or the extensions anyway.
