@@ -31,10 +31,10 @@ case ${1:-} in
     # Without TERM docker says it's an old xterm, and tmux draws everything in 8 colors.
     exec docker exec -it -e TERM pi-term tmux attach -t pi ;;
 stop)
-    pi /usr/local/lib/pi-term/browser/browser stop
-    pi strata launch --stop --preset qwen4-heretic
+    pi /usr/local/lib/pi-term/browser/browser stop >/dev/null
+    pi strata launch --stop --preset qwen4-heretic >/dev/null
     pi tmux kill-server 2>/dev/null
     large_pages 0
-    echo "Stopped." ;;
+    echo "Stopped pi, its model and its browser." ;;
 *) sed -n 's/^#   //p' "$0" >&2; exit 2 ;;
 esac
