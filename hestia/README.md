@@ -35,8 +35,8 @@ own, so the containers go by it too.
 
 Install Debian 13 with a user named `isaac` who has `sudo` without a password, name it
 `hestia` and give it `192.168.7.50` in the eero app. Mount the media drive at
-`/mnt/media-internal` in `/etc/fstab`, with `nofail`. `sudo tune2fs -m 0` on it frees the
-5% Linux keeps back. Then:
+`/mnt/media-internal` in `/etc/fstab`, with `nofail`. `sudo tune2fs -m 2` on it keeps
+20GB free, since a full SSD is slow. Then:
 
 ```sh
 sudo apt-get update && sudo apt-get install -y git
