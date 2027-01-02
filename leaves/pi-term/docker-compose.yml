@@ -24,10 +24,6 @@ services:
     security_opt: [no-new-privileges=true, "seccomp=seccomp.json"]
     # WSL's graphics card.
     devices: [/dev/dxg]
-    # Keeps the model file's cache from taking the RAM Windows needs. The large pages
-    # the model sits in don't count.
-    mem_limit: 12g
-    memswap_limit: 12g
     shm_size: 512m
     ulimits:
       memlock: -1

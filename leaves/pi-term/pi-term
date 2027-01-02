@@ -23,6 +23,9 @@ case ${1:-} in
         large_pages 8330
         pages=$(cat /proc/sys/vm/nr_hugepages)
         [ "$pages" -ge 8330 ] || { echo "Only $pages of 8330 large pages were free, so it will be slow."; sleep 5; }
+        # Keeps the model file's cache from taking the RAM Windows needs. It isn't a mem_limit
+        # in docker-compose.yml, since the model counts that and would run from the disk.
+        sudo -n systemctl set-property --runtime "docker-$(docker inspect -f '{{.Id}}' pi-term).scope" MemoryHigh=10G
         pi /opt/taproot/leaves/pi-term/scripts/session || exit 1
     fi
     exec docker exec -it pi-term tmux attach -t pi ;;
