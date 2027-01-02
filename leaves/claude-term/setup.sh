@@ -61,10 +61,12 @@ step "the VPS lets this key in"
 check 'timeout 15 ssh -o BatchMode=yes vps true'
 by_hand "If it's up, add this to ~/.ssh/authorized_keys there and on hestia: $(cat ~/.ssh/id_ed25519.pub 2>/dev/null)"
 
-# Anthropic's own installer, which puts it in ~/.local/bin.
+# Anthropic's own installer, which puts it in ~/.local/bin. Without latest it goes by
+# the settings below when they're already here, and when stable is older than their
+# minimumVersion it installs nothing and says it did.
 step "Claude Code is installed"
 check 'command -v claude || [ -x ~/.local/bin/claude ]'
-fix 'curl -fsSL https://claude.ai/install.sh | bash'
+fix 'curl -fsSL https://claude.ai/install.sh | bash -s latest'
 
 # The file tree on F2 and F3, which nvim loads from here by itself. It's pinned to
 # v1.18.0 by its commit, so to update it change both.
